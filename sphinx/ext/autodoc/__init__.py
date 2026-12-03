@@ -766,7 +766,7 @@ class Documenter:
                     # keep documented attributes
                     keep = True
                 isattr = True
-            elif want_all and isprivate:
+            elif want_all and (isprivate and 'public' not in metadata):
                 if has_doc or self.options.undoc_members:
                     if self.options.private_members is None:
                         keep = False
