@@ -1798,8 +1798,9 @@ class GenericAliasMixin(DataDocumenterMixinBase):
 
     def update_content(self, more_content: StringList) -> None:
         if inspect.isgenericalias(self.object):
-            more_content.append(_('alias of %s') % restify(self.object), '')
-            more_content.append('', '')
+            if not self.get_doc():
+                more_content.append(_('alias of %s') % restify(self.object), '')
+                more_content.append('', '')
 
         super().update_content(more_content)
 
@@ -1816,9 +1817,10 @@ class NewTypeMixin(DataDocumenterMixinBase):
 
     def update_content(self, more_content: StringList) -> None:
         if inspect.isNewType(self.object):
-            supertype = restify(self.object.__supertype__)
-            more_content.append(_('alias of %s') % supertype, '')
-            more_content.append('', '')
+            if not self.get_doc():
+                supertype = restify(self.object.__supertype__)
+                more_content.append(_('alias of %s') % supertype, '')
+                more_content.append('', '')
 
         super().update_content(more_content)
 
@@ -1859,8 +1861,9 @@ class TypeVarMixin(DataDocumenterMixinBase):
             if self.object.__contravariant__:
                 attrs.append("contravariant=True")
 
-            more_content.append(_('alias of TypeVar(%s)') % ", ".join(attrs), '')
-            more_content.append('', '')
+            if not self.get_doc():
+                more_content.append(_('alias of TypeVar(%s)') % ", ".join(attrs), '')
+                more_content.append('', '')
 
         super().update_content(more_content)
 
