@@ -390,6 +390,13 @@ def object_description(object: Any) -> str:
         else:
             return "frozenset({%s})" % ", ".join(object_description(x)
                                                  for x in sorted_values)
+    if isinstance(object, tuple):
+        # Special handling for tuples to ensure they're properly formatted
+        elements = ", ".join(object_description(x) for x in object)
+        # Add trailing comma for single element tuples
+        if len(object) == 1:
+            elements += ","
+        return "(%s)" % elements
     try:
         s = repr(object)
     except Exception as exc:
