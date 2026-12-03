@@ -91,7 +91,7 @@ def _stringify_py37(annotation: Any) -> str:
             return '%s[[%s], %s]' % (qualname, args, returns)
         elif str(annotation).startswith('typing.Annotated'):  # for py39+
             return stringify(annotation.__args__[0])
-        elif annotation._special:
+        elif hasattr(annotation, '_special') and annotation._special:
             return qualname
         else:
             args = ', '.join(stringify(a) for a in annotation.__args__)
