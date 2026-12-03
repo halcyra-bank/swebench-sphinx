@@ -1,6 +1,6 @@
-"""Romanian search language."""
+"""Romanian search language: includes the JS Romanian stemmer."""
 
-from __future__ import annotations
+from typing import Dict, Set
 
 import snowballstemmer
 
@@ -11,10 +11,9 @@ class SearchRomanian(SearchLanguage):
     lang = 'ro'
     language_name = 'Romanian'
     js_stemmer_rawcode = 'romanian-stemmer.js'
-    stopwords = frozenset()
+    stopwords: Set[str] = set()
 
-    def __init__(self, options: dict[str, str]) -> None:
-        super().__init__(options)
+    def init(self, options: Dict) -> None:
         self.stemmer = snowballstemmer.stemmer('romanian')
 
     def stem(self, word: str) -> str:

@@ -1,7 +1,4 @@
-class Base:
-    #: docstring
-    inheritedattr = None
-
+class Base(object):
     def inheritedmeth(self):
         """Inherited function."""
 
@@ -10,22 +7,16 @@ class Base:
         """Inherited class method."""
 
     @staticmethod
-    def inheritedstaticmeth(cls):  # ruff: ignore[bad-staticmethod-argument]
+    def inheritedstaticmeth(cls):
         """Inherited static method."""
 
 
-class AnotherBase:
-    #: docstring
-    def another_inheritedmeth(self):
-        """Another inherited function."""
-
-
-class Derived(Base, AnotherBase):
+class Derived(Base):
     def inheritedmeth(self):
         # no docstring here
         pass
 
 
-class MyList(list):  # ruff: ignore[subclass-builtin]
+class MyList(list):
     def meth(self):
         """docstring"""

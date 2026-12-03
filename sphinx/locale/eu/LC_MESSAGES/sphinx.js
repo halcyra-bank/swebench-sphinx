@@ -2,7 +2,8 @@ Documentation.addTranslations({
     "locale": "eu",
     "messages": {
         "%(filename)s &#8212; %(docstitle)s": "",
-        "&#169; %(copyright_prefix)s %(copyright)s.": "",
+        "&#169; <a href=\"%(path)s\">Copyright</a> %(copyright)s.": "",
+        "&#169; Copyright %(copyright)s.": "",
         ", in ": "",
         "About these documents": "Dokumentu hauen inguruan",
         "Automatically generated list of changes in version %(version)s": "Automatikoki sortutako %(version)s bertsioaren aldaketen zerrenda",
@@ -20,7 +21,7 @@ Documentation.addTranslations({
         "Go": "Joan",
         "Hide Search Matches": "Bilaketa bat-etortzeak ezkutatu",
         "Index": "Indizea",
-        "Index &#x2013; %(key)s": "",
+        "Index &ndash; %(key)s": "Indizea &ndash; %(key)s",
         "Index pages by letter": "Indize orriak hizkika",
         "Indices and tables:": "Indizeak eta taulak:",
         "Last updated on %(last_updated)s.": "Azken aldaketa: %(last_updated)s.",
@@ -36,10 +37,7 @@ Documentation.addTranslations({
         "Search": "Bilatu",
         "Search Page": "Bilaketa orria",
         "Search Results": "Bilaketa emaitzak",
-        "Search finished, found one page matching the search query.": [
-            "",
-            ""
-        ],
+        "Search finished, found ${resultCount} page(s) matching the search query.": "",
         "Search within %(docstitle)s": "Bilatu %(docstitle)s(e)n",
         "Searching": "",
         "Searching for multiple words only shows matches that contain\n    all words.": "",

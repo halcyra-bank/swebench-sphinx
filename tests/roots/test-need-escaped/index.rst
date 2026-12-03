@@ -15,7 +15,7 @@ Contents:
 
    foo
    bar
-   https://sphinx-doc.org/
+   http://sphinx-doc.org/
    baz
    qux
 

@@ -2,7 +2,8 @@ Documentation.addTranslations({
     "locale": "is",
     "messages": {
         "%(filename)s &#8212; %(docstitle)s": "",
-        "&#169; %(copyright_prefix)s %(copyright)s.": "",
+        "&#169; <a href=\"%(path)s\">Copyright</a> %(copyright)s.": "",
+        "&#169; Copyright %(copyright)s.": "",
         ", in ": "",
         "About these documents": "",
         "Automatically generated list of changes in version %(version)s": "",
@@ -20,7 +21,7 @@ Documentation.addTranslations({
         "Go": "",
         "Hide Search Matches": "Fela leitarni\u00f0urst\u00f6\u00f0ur",
         "Index": "Yfirlit",
-        "Index &#x2013; %(key)s": "",
+        "Index &ndash; %(key)s": "",
         "Index pages by letter": "",
         "Indices and tables:": "Atri\u00f0askr\u00e1 og t\u00f6flur:",
         "Last updated on %(last_updated)s.": "",
@@ -36,10 +37,7 @@ Documentation.addTranslations({
         "Search": "Leit",
         "Search Page": "Leitars\u00ed\u00f0a",
         "Search Results": "Leitarni\u00f0urst\u00f6\u00f0ur",
-        "Search finished, found one page matching the search query.": [
-            "",
-            ""
-        ],
+        "Search finished, found ${resultCount} page(s) matching the search query.": "",
         "Search within %(docstitle)s": "Leita \u00ed %(docstitle)s",
         "Searching": "Leitar",
         "Searching for multiple words only shows matches that contain\n    all words.": "",

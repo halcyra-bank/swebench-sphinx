@@ -1,51 +1,38 @@
 """Docutils-native XML and pseudo-XML writers."""
 
-from __future__ import annotations
+from typing import Any
 
-from typing import TYPE_CHECKING
+from docutils.writers.docutils_xml import Writer as BaseXMLWriter
 
-from docutils.writers import docutils_xml
-
-if TYPE_CHECKING:
-    from typing import Any
-
-    from docutils.writers.docutils_xml import XMLTranslator
-
-    from sphinx.builders import Builder
+from sphinx.builders import Builder
 
 
-class XMLWriter(docutils_xml.Writer):
-    output: str
-
+class XMLWriter(BaseXMLWriter):
     def __init__(self, builder: Builder) -> None:
         super().__init__()
         self.builder = builder
-        self._config = builder.config
+
+        # A lambda function to generate translator lazily
+        self.translator_class = lambda document: self.builder.create_translator(document)
 
     def translate(self, *args: Any, **kwargs: Any) -> None:
-        assert self.document is not None
-        self.document.settings.newlines = self.document.settings.indents = (
-            self._config.xml_pretty
-        )
+        self.document.settings.newlines = \
+            self.document.settings.indents = \
+            self.builder.env.config.xml_pretty
         self.document.settings.xml_declaration = True
         self.document.settings.doctype_declaration = True
-
-        # copied from docutils.writers.docutils_xml.Writer.translate()
-        # so that we can override the translator class
-        visitor: XMLTranslator = self.builder.create_translator(self.document)  # type: ignore[assignment]
-        self.visitor = visitor
-        self.document.walkabout(visitor)
-        self.output = ''.join(visitor.output)
+        return super().translate()
 
 
-class PseudoXMLWriter(docutils_xml.Writer):
+class PseudoXMLWriter(BaseXMLWriter):
+
     supported = ('pprint', 'pformat', 'pseudoxml')
     """Formats this writer supports."""
 
     config_section = 'pseudoxml writer'
     config_section_dependencies = ('writers',)
 
-    output: str
+    output = None
     """Final translated form of `document`."""
 
     def __init__(self, builder: Builder) -> None:
@@ -53,9 +40,8 @@ class PseudoXMLWriter(docutils_xml.Writer):
         self.builder = builder
 
     def translate(self) -> None:
-        assert self.document is not None
         self.output = self.document.pformat()
 
     def supports(self, format: str) -> bool:
-        """All format-specific elements are supported."""
+        """This writer supports all format-specific elements."""
         return True

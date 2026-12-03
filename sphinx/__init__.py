@@ -1,18 +1,28 @@
 """The Sphinx documentation toolchain."""
 
 # Keep this file executable as-is in Python 3!
-# (Otherwise getting the version out of it when packaging is impossible.)
+# (Otherwise getting the version out of it from setup.py is impossible.)
 
-from __future__ import annotations
+import os
+import subprocess
+import warnings
+from os import path
+from subprocess import PIPE
 
-from sphinx.util._pathlib import _StrPath
+from .deprecation import RemovedInNextVersionWarning
 
-TYPE_CHECKING = False
-if TYPE_CHECKING:
-    from typing import Final
+# by default, all DeprecationWarning under sphinx package will be emit.
+# Users can avoid this by using environment variable: PYTHONWARNINGS=
+if 'PYTHONWARNINGS' not in os.environ:
+    warnings.filterwarnings('default', category=RemovedInNextVersionWarning)
+# docutils.io using mode='rU' for open
+warnings.filterwarnings('ignore', "'U' mode is deprecated",
+                        DeprecationWarning, module='docutils.io')
+warnings.filterwarnings('ignore', 'The frontend.Option class .*',
+                        DeprecationWarning, module='docutils.frontend')
 
-__version__: Final = '9.3.0'
-__display_version__: Final = __version__  # used for command line version
+__version__ = '5.1.0+'
+__released__ = '5.1.0'  # used when Sphinx builds its own docs
 
 #: Version info for better programmatic use.
 #:
@@ -22,27 +32,22 @@ __display_version__: Final = __version__  # used for command line version
 #:
 #: .. versionadded:: 1.2
 #:    Before version 1.2, check the string ``sphinx.__version__``.
-version_info: Final = (9, 3, 0, 'beta', 0)
+version_info = (5, 1, 0, 'beta', 0)
 
-package_dir: Final = _StrPath(__file__).resolve().parent
-del _StrPath
+package_dir = path.abspath(path.dirname(__file__))
 
-_in_development = True
-if _in_development:
-    # Only import subprocess if needed
-    import subprocess
-
+__display_version__ = __version__  # used for command line version
+if __version__.endswith('+'):
+    # try to find out the commit hash if checked out from git, and append
+    # it to __version__ (since we use this value from setup.py, it gets
+    # automatically propagated to an installed copy as well)
+    __display_version__ = __version__
+    __version__ = __version__[:-1]  # remove '+' for PEP-440 version spec.
     try:
-        if ret := subprocess.run(
-            ('git', 'rev-parse', '--short', 'HEAD'),  # ruff: ignore[start-process-with-partial-path]
-            capture_output=True,
-            check=False,
-            cwd=package_dir,
-            encoding='utf-8',
-            errors='surrogateescape',
-        ).stdout:
-            __display_version__ += f'+/{ret.strip()}'  # type: ignore[misc]
-        del ret
-    finally:
-        del subprocess
-del _in_development
+        ret = subprocess.run(['git', 'show', '-s', '--pretty=format:%h'],
+                             cwd=package_dir,
+                             stdout=PIPE, stderr=PIPE, encoding='ascii')
+        if ret.stdout:
+            __display_version__ += '/' + ret.stdout.strip()
+    except Exception:
+        pass

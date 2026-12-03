@@ -1,29 +1,27 @@
 """Docutils-native XML and pseudo-XML builders."""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
+from os import path
+from typing import Any, Dict, Iterator, Set, Type, Union
 
 from docutils import nodes
+from docutils.io import StringOutput
+from docutils.nodes import Node
 from docutils.writers.docutils_xml import XMLTranslator
 
+from sphinx.application import Sphinx
 from sphinx.builders import Builder
 from sphinx.locale import __
 from sphinx.util import logging
-from sphinx.util.osutil import _last_modified_time
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from sphinx.application import Sphinx
-    from sphinx.util.typing import ExtensionMetadata
+from sphinx.util.osutil import ensuredir, os_path
+from sphinx.writers.xml import PseudoXMLWriter, XMLWriter
 
 logger = logging.getLogger(__name__)
 
 
 class XMLBuilder(Builder):
-    """Builds Docutils-native XML."""
-
+    """
+    Builds Docutils-native XML.
+    """
     name = 'xml'
     format = 'xml'
     epilog = __('The XML files are in %(outdir)s.')
@@ -31,6 +29,7 @@ class XMLBuilder(Builder):
     out_suffix = '.xml'
     allow_parallel = True
 
+    _writer_class: Union[Type[XMLWriter], Type[PseudoXMLWriter]] = XMLWriter
     default_translator_class = XMLTranslator
 
     def init(self) -> None:
@@ -41,28 +40,32 @@ class XMLBuilder(Builder):
             if docname not in self.env.all_docs:
                 yield docname
                 continue
-            targetname = self.outdir / (docname + self.out_suffix)
+            targetname = path.join(self.outdir, docname + self.out_suffix)
             try:
-                targetmtime = _last_modified_time(targetname)
+                targetmtime = path.getmtime(targetname)
             except Exception:
                 targetmtime = 0
             try:
-                srcmtime = _last_modified_time(self.env.doc2path(docname))
+                srcmtime = path.getmtime(self.env.doc2path(docname))
                 if srcmtime > targetmtime:
                     yield docname
             except OSError:
                 # source doesn't exist anymore
                 pass
 
-    def get_target_uri(self, docname: str, typ: str | None = None) -> str:
+    def get_target_uri(self, docname: str, typ: str = None) -> str:
         return docname
 
-    def write_doc(self, docname: str, doctree: nodes.document) -> None:
+    def prepare_writing(self, docnames: Set[str]) -> None:
+        self.writer = self._writer_class(self)
+
+    def write_doc(self, docname: str, doctree: Node) -> None:
         # work around multiple string % tuple issues in docutils;
         # replace tuples in attribute values with lists
         doctree = doctree.deepcopy()
-        for domain in self.env.domains.sorted():
-            doctree[f'xmlns:{domain.name}'] = 'https://www.sphinx-doc.org/'
+        for domain in self.env.domains.values():
+            xmlns = "xmlns:" + domain.name
+            doctree[xmlns] = "https://www.sphinx-doc.org/"  # type: ignore
         for node in doctree.findall(nodes.Element):
             for att, value in node.attributes.items():
                 if isinstance(value, tuple):
@@ -72,47 +75,38 @@ class XMLBuilder(Builder):
                     for i, val in enumerate(value):
                         if isinstance(val, tuple):
                             value[i] = list(val)
-        output = self._translate(doctree)
-        out_file_name = self.outdir / (docname + self.out_suffix)
-        out_file_name.parent.mkdir(parents=True, exist_ok=True)
+        destination = StringOutput(encoding='utf-8')
+        self.writer.write(doctree, destination)
+        outfilename = path.join(self.outdir, os_path(docname) + self.out_suffix)
+        ensuredir(path.dirname(outfilename))
         try:
-            out_file_name.write_text(output, encoding='utf-8')
+            with open(outfilename, 'w', encoding='utf-8') as f:
+                f.write(self.writer.output)
         except OSError as err:
-            logger.warning(__('error writing file %s: %s'), out_file_name, err)
-
-    def _translate(self, doctree: nodes.document) -> str:
-        doctree.settings.newlines = doctree.settings.indents = self.config.xml_pretty
-        doctree.settings.xml_declaration = True
-        doctree.settings.doctype_declaration = True
-
-        # copied from docutils.writers.docutils_xml.Writer.translate()
-        # so that we can override the translator class
-        visitor: XMLTranslator = self.create_translator(doctree)  # type: ignore[assignment]
-        doctree.walkabout(visitor)
-        return ''.join(visitor.output)
+            logger.warning(__("error writing file %s: %s"), outfilename, err)
 
     def finish(self) -> None:
         pass
 
 
 class PseudoXMLBuilder(XMLBuilder):
-    """Builds pseudo-XML for display purposes."""
-
+    """
+    Builds pseudo-XML for display purposes.
+    """
     name = 'pseudoxml'
     format = 'pseudoxml'
     epilog = __('The pseudo-XML files are in %(outdir)s.')
 
     out_suffix = '.pseudoxml'
 
-    def _translate(self, doctree: nodes.document) -> str:
-        return doctree.pformat()
+    _writer_class = PseudoXMLWriter
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_builder(XMLBuilder)
     app.add_builder(PseudoXMLBuilder)
 
-    app.add_config_value('xml_pretty', True, 'env', types=frozenset({bool}))
+    app.add_config_value('xml_pretty', True, 'env')
 
     return {
         'version': 'builtin',

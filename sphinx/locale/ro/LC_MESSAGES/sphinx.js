@@ -2,7 +2,8 @@ Documentation.addTranslations({
     "locale": "ro",
     "messages": {
         "%(filename)s &#8212; %(docstitle)s": "",
-        "&#169; %(copyright_prefix)s %(copyright)s.": "",
+        "&#169; <a href=\"%(path)s\">Copyright</a> %(copyright)s.": "",
+        "&#169; Copyright %(copyright)s.": "",
         ", in ": ", \u00een",
         "About these documents": "Despre aceste documente",
         "Automatically generated list of changes in version %(version)s": "Lista de schimb\u0103ri generat\u0103 automat pentru versiunea %(version)s",
@@ -20,7 +21,7 @@ Documentation.addTranslations({
         "Go": "Caut\u0103",
         "Hide Search Matches": "Ascunde Rezultatele C\u0103ut\u0103rii",
         "Index": "Index",
-        "Index &#x2013; %(key)s": "",
+        "Index &ndash; %(key)s": "Index &ndash; %(key)s",
         "Index pages by letter": "Indexeaz\u0103 paginile dupa liter\u0103",
         "Indices and tables:": "Indici \u0219i tabele:",
         "Last updated on %(last_updated)s.": "Ultima actualizare la %(last_updated)s.",
@@ -36,11 +37,7 @@ Documentation.addTranslations({
         "Search": "C\u0103utare",
         "Search Page": "Pagin\u0103 de C\u0103utare",
         "Search Results": "Rezultatele C\u0103ut\u0103rii",
-        "Search finished, found one page matching the search query.": [
-            "",
-            "",
-            ""
-        ],
+        "Search finished, found ${resultCount} page(s) matching the search query.": "",
         "Search within %(docstitle)s": "Caut\u0103 \u00een %(docstitle)s",
         "Searching": "C\u0103utare",
         "Searching for multiple words only shows matches that contain\n    all words.": "",

@@ -2,7 +2,8 @@ Documentation.addTranslations({
     "locale": "fi",
     "messages": {
         "%(filename)s &#8212; %(docstitle)s": "",
-        "&#169; %(copyright_prefix)s %(copyright)s.": "",
+        "&#169; <a href=\"%(path)s\">Copyright</a> %(copyright)s.": "",
+        "&#169; Copyright %(copyright)s.": "",
         ", in ": "",
         "About these documents": "Tietoja t\u00e4st\u00e4 documentist\u00e4",
         "Automatically generated list of changes in version %(version)s": "Automaattisesti luotu muutoshistoria alkaen versiosta %(version)s",
@@ -20,7 +21,7 @@ Documentation.addTranslations({
         "Go": "Siirry",
         "Hide Search Matches": "Piilota l\u00f6ydetyt",
         "Index": "Sis\u00e4llysluettelo",
-        "Index &#x2013; %(key)s": "",
+        "Index &ndash; %(key)s": "",
         "Index pages by letter": "Hakemisto aakkostus sivuttain",
         "Indices and tables:": "",
         "Last updated on %(last_updated)s.": "",
@@ -36,10 +37,7 @@ Documentation.addTranslations({
         "Search": "Etsi",
         "Search Page": "Etsi sivu",
         "Search Results": "Etsinn\u00e4n tulos",
-        "Search finished, found one page matching the search query.": [
-            "",
-            ""
-        ],
+        "Search finished, found ${resultCount} page(s) matching the search query.": "",
         "Search within %(docstitle)s": "",
         "Searching": "",
         "Searching for multiple words only shows matches that contain\n    all words.": "",

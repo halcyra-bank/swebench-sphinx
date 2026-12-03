@@ -2,8 +2,7 @@
 
 Testing footnote and citation
 ================================
-.. https://github.com/sphinx-doc/sphinx/issues/1058
-   footnote-backlinks-do-not-work
+.. #1058 footnote-backlinks-do-not-work
 
 numbered footnote
 --------------------
