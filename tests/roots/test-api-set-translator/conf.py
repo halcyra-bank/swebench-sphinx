@@ -1,36 +1,37 @@
 # set this by test
+# import os
 # import sys
-# from pathlib import Path
-# sys.path.insert(0, str(Path.cwd().resolve()))
+# sys.path.insert(0, os.path.abspath('.'))
 
 from docutils.writers.docutils_xml import XMLTranslator
 
-from sphinx.writers.html import HTML5Translator
+from sphinx.writers.html import HTMLTranslator
 from sphinx.writers.latex import LaTeXTranslator
 from sphinx.writers.manpage import ManualPageTranslator
 from sphinx.writers.texinfo import TexinfoTranslator
 from sphinx.writers.text import TextTranslator
 
+
 project = 'test'
 
 
-class ConfHTMLTranslator(HTML5Translator):
+class ConfHTMLTranslator(HTMLTranslator):
     pass
 
 
-class ConfDirHTMLTranslator(HTML5Translator):
+class ConfDirHTMLTranslator(HTMLTranslator):
     pass
 
 
-class ConfSingleHTMLTranslator(HTML5Translator):
+class ConfSingleHTMLTranslator(HTMLTranslator):
     pass
 
 
-class ConfPickleTranslator(HTML5Translator):
+class ConfPickleTranslator(HTMLTranslator):
     pass
 
 
-class ConfJsonTranslator(HTML5Translator):
+class ConfJsonTranslator(HTMLTranslator):
     pass
 
 

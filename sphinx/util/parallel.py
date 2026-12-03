@@ -1,31 +1,39 @@
-"""Parallel building utilities."""
+"""
+    sphinx.util.parallel
+    ~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Parallel building utilities.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import os
+import platform
+import sys
 import time
 import traceback
 from math import sqrt
-from typing import TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Sequence
 
 try:
     import multiprocessing
-
-    HAS_MULTIPROCESSING = True
 except ImportError:
-    HAS_MULTIPROCESSING = False
+    multiprocessing = None
 
 from sphinx.errors import SphinxParallelError
 from sphinx.util import logging
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-    from typing import Any
-
 logger = logging.getLogger(__name__)
 
+
 # our parallel functionality only works for the forking Process
-parallel_available = HAS_MULTIPROCESSING and os.name == 'posix'
+#
+# Note: "fork" is not recommended on macOS and py38+.
+#       see https://bugs.python.org/issue33725
+parallel_available = (multiprocessing and
+                      (os.name == 'posix') and
+                      not (sys.version_info > (3, 8) and platform.system() == 'Darwin'))
 
 
 class SerialTasks:
@@ -34,16 +42,11 @@ class SerialTasks:
     def __init__(self, nproc: int = 1) -> None:
         pass
 
-    def add_task(
-        self,
-        task_func: Callable[[Any], Any] | Callable[[], Any],
-        arg: Any = None,
-        result_func: Callable[[Any], Any] | None = None,
-    ) -> None:
+    def add_task(self, task_func: Callable, arg: Any = None, result_func: Callable = None) -> None:  # NOQA
         if arg is not None:
-            res = task_func(arg)  # type: ignore[call-arg]  # ty: ignore[too-many-positional-arguments]
+            res = task_func(arg)
         else:
-            res = task_func()  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+            res = task_func()
         if result_func:
             result_func(res)
 
@@ -57,30 +60,28 @@ class ParallelTasks:
     def __init__(self, nproc: int) -> None:
         self.nproc = nproc
         # (optional) function performed by each task on the result of main task
-        self._result_funcs: dict[int, Callable[[Any, Any], Any]] = {}
+        self._result_funcs = {}  # type: Dict[int, Callable]
         # task arguments
-        self._args: dict[int, list[Any] | None] = {}
+        self._args = {}  # type: Dict[int, List[Any]]
         # list of subprocesses (both started and waiting)
-        self._procs: dict[int, Any] = {}
+        self._procs = {}  # type: Dict[int, multiprocessing.Process]
         # list of receiving pipe connections of running subprocesses
-        self._precvs: dict[int, Any] = {}
+        self._precvs = {}  # type: Dict[int, Any]
         # list of receiving pipe connections of waiting subprocesses
-        self._precvs_waiting: dict[int, Any] = {}
+        self._precvsWaiting = {}  # type: Dict[int, Any]
         # number of working subprocesses
         self._pworking = 0
         # task number of each subprocess
         self._taskid = 0
 
-    def _process(
-        self, pipe: Any, func: Callable[[Any], Any] | Callable[[], Any], arg: Any
-    ) -> None:
+    def _process(self, pipe: Any, func: Callable, arg: Any) -> None:
         try:
             collector = logging.LogCollector()
             with collector.collect():
                 if arg is None:
-                    ret = func()  # type: ignore[call-arg]  # ty: ignore[missing-argument]
+                    ret = func()
                 else:
-                    ret = func(arg)  # type: ignore[call-arg]  # ty: ignore[too-many-positional-arguments]
+                    ret = func(arg)
             failed = False
         except BaseException as err:
             failed = True
@@ -89,47 +90,23 @@ class ParallelTasks:
         logging.convert_serializable(collector.logs)
         pipe.send((failed, collector.logs, ret))
 
-    def add_task(
-        self,
-        task_func: Callable[[Any], Any] | Callable[[], Any],
-        arg: Any = None,
-        result_func: Callable[[Any, Any], Any] | None = None,
-    ) -> None:
+    def add_task(self, task_func: Callable, arg: Any = None, result_func: Callable = None) -> None:  # NOQA
         tid = self._taskid
         self._taskid += 1
         self._result_funcs[tid] = result_func or (lambda arg, result: None)
         self._args[tid] = arg
         precv, psend = multiprocessing.Pipe(False)
-        context: Any = multiprocessing.get_context('fork')
-        proc = context.Process(target=self._process, args=(psend, task_func, arg))
+        proc = multiprocessing.Process(target=self._process,
+                                       args=(psend, task_func, arg))
         self._procs[tid] = proc
-        self._precvs_waiting[tid] = precv
-        try:
-            self._join_one()
-        except Exception:
-            # shutdown other child processes on failure
-            # (e.g. OSError: Failed to allocate memory)
-            self.terminate()
+        self._precvsWaiting[tid] = precv
+        self._join_one()
 
     def join(self) -> None:
-        try:
-            while self._pworking:
-                if not self._join_one():
-                    time.sleep(0.02)
-        finally:
-            # shutdown other child processes on failure
-            self.terminate()
+        while self._pworking:
+            self._join_one()
 
-    def terminate(self) -> None:
-        for tid in list(self._precvs):
-            self._procs[tid].terminate()
-            self._result_funcs.pop(tid)
-            self._procs.pop(tid)
-            self._precvs.pop(tid)
-            self._pworking -= 1
-
-    def _join_one(self) -> bool:
-        joined_any = False
+    def _join_one(self) -> None:
         for tid, pipe in self._precvs.items():
             if pipe.poll():
                 exc, logs, result = pipe.recv()
@@ -141,19 +118,17 @@ class ParallelTasks:
                 self._procs[tid].join()
                 self._precvs.pop(tid)
                 self._pworking -= 1
-                joined_any = True
                 break
-
-        while self._precvs_waiting and self._pworking < self.nproc:
-            newtid, newprecv = self._precvs_waiting.popitem()
+        else:
+            time.sleep(0.02)
+        while self._precvsWaiting and self._pworking < self.nproc:
+            newtid, newprecv = self._precvsWaiting.popitem()
             self._precvs[newtid] = newprecv
             self._procs[newtid].start()
             self._pworking += 1
 
-        return joined_any
 
-
-def make_chunks(arguments: Sequence[str], nproc: int, maxbatch: int = 10) -> list[Any]:
+def make_chunks(arguments: Sequence[str], nproc: int, maxbatch: int = 10) -> List[Any]:
     # determine how many documents to read in one go
     nargs = len(arguments)
     chunksize = nargs // nproc
@@ -166,4 +141,4 @@ def make_chunks(arguments: Sequence[str], nproc: int, maxbatch: int = 10) -> lis
     if rest:
         nchunks += 1
     # partition documents in "chunks" that will be written by one Process
-    return [arguments[i * chunksize : (i + 1) * chunksize] for i in range(nchunks)]
+    return [arguments[i * chunksize:(i + 1) * chunksize] for i in range(nchunks)]

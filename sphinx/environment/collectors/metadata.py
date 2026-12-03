@@ -1,19 +1,21 @@
-"""The metadata collector components for sphinx.environment."""
+"""
+    sphinx.environment.collectors.metadata
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    The metadata collector components for sphinx.environment.
 
-from typing import TYPE_CHECKING, cast
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict, List, Set
+from typing import cast
 
 from docutils import nodes
 
+from sphinx.application import Sphinx
+from sphinx.environment import BuildEnvironment
 from sphinx.environment.collectors import EnvironmentCollector
-
-if TYPE_CHECKING:
-    from collections.abc import Set
-
-    from sphinx.application import Sphinx
-    from sphinx.environment import BuildEnvironment
-    from sphinx.util.typing import ExtensionMetadata
 
 
 class MetadataCollector(EnvironmentCollector):
@@ -22,13 +24,8 @@ class MetadataCollector(EnvironmentCollector):
     def clear_doc(self, app: Sphinx, env: BuildEnvironment, docname: str) -> None:
         env.metadata.pop(docname, None)
 
-    def merge_other(
-        self,
-        app: Sphinx,
-        env: BuildEnvironment,
-        docnames: Set[str],
-        other: BuildEnvironment,
-    ) -> None:
+    def merge_other(self, app: Sphinx, env: BuildEnvironment,
+                    docnames: Set[str], other: BuildEnvironment) -> None:
         for docname in docnames:
             env.metadata[docname] = other.metadata[docname]
 
@@ -37,38 +34,35 @@ class MetadataCollector(EnvironmentCollector):
 
         Keep processing minimal -- just return what docutils says.
         """
-        index = doctree.first_child_not_matching_class(nodes.PreBibliographic)  # type: ignore[arg-type]
-        if index is None:
-            return
-        elif isinstance(doctree[index], nodes.docinfo):
-            md = app.env.metadata[app.env.current_document.docname]
-            for node in doctree[index]:  # type: ignore[attr-defined]  # ty: ignore[not-iterable]
+        if len(doctree) > 0 and isinstance(doctree[0], nodes.docinfo):
+            md = app.env.metadata[app.env.docname]
+            for node in doctree[0]:
                 # nodes are multiply inherited...
                 if isinstance(node, nodes.authors):
-                    authors = cast('list[nodes.author]', node)
+                    authors = cast(List[nodes.author], node)
                     md['authors'] = [author.astext() for author in authors]
                 elif isinstance(node, nodes.field):
                     assert len(node) == 2
-                    field_name = cast('nodes.field_name', node[0])
-                    field_body = cast('nodes.field_body', node[1])
+                    field_name = cast(nodes.field_name, node[0])
+                    field_body = cast(nodes.field_body, node[1])
                     md[field_name.astext()] = field_body.astext()
                 elif isinstance(node, nodes.TextElement):
                     # other children must be TextElement
-                    # see: https://docutils.sourceforge.io/docs/ref/doctree.html#bibliographic-elements
+                    # see: http://docutils.sourceforge.net/docs/ref/doctree.html#bibliographic-elements  # NOQA
                     md[node.__class__.__name__] = node.astext()
 
             for name, value in md.items():
-                if name == 'tocdepth':
+                if name in ('tocdepth',):
                     try:
                         value = int(value)
                     except ValueError:
                         value = 0
                     md[name] = value
 
-            doctree.pop(index)
+            doctree.pop(0)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_env_collector(MetadataCollector)
 
     return {

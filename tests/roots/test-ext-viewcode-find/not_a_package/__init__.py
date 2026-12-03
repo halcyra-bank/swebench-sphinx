@@ -1,1 +1,1 @@
-from .submodule import Class1, func1
+from .submodule import func1, Class1  # NOQA

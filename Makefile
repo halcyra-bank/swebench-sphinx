@@ -1,77 +1,80 @@
 PYTHON ?= python3
 
 .PHONY: all
-all: format style-check type-check doclinter test
-
-.PHONY: check
-check: style-check type-check doclinter
+all: clean-pyc clean-backupfiles style-check type-check test
 
 .PHONY: clean
-clean: clean
-	# clean Python cache files:
+clean: clean-pyc clean-pycache clean-patchfiles clean-backupfiles clean-generated clean-testfiles clean-buildfiles clean-mypyfiles
+
+.PHONY: clean-pyc
+clean-pyc:
 	find . -name '*.pyc' -exec rm -f {} +
 	find . -name '*.pyo' -exec rm -f {} +
+
+.PHONY: clean-pycache
+clean-pycache:
 	find . -name __pycache__ -exec rm -rf {} +
 
-	# clean backup files:
+.PHONY: clean-patchfiles
+clean-patchfiles:
+	find . -name '*.orig' -exec rm -f {} +
+	find . -name '*.rej' -exec rm -f {} +
+
+.PHONY: clean-backupfiles
+clean-backupfiles:
 	find . -name '*~' -exec rm -f {} +
 	find . -name '*.bak' -exec rm -f {} +
 	find . -name '*.swp' -exec rm -f {} +
 	find . -name '*.swo' -exec rm -f {} +
 
-	# clean generated:
+.PHONY: clean-generated
+clean-generated:
 	find . -name '.DS_Store' -exec rm -f {} +
-
-	# clean rendered documentation:
-	rm -rf doc/build/
+	rm -rf Sphinx.egg-info/
+	rm -rf dist/
 	rm -rf doc/_build/
-	rm -rf build/sphinx/
+	rm -f sphinx/pycode/*.pickle
+	rm -f utils/*3.py*
+	rm -f utils/regression_test.js
 
-	# clean caches:
-	find . -name '.mypy_cache' -exec rm -rf {} +
-	find . -name '.ruff_cache' -exec rm -rf {} +
-
-	# clean test files:
+.PHONY: clean-testfiles
+clean-testfiles:
 	rm -rf tests/.coverage
 	rm -rf tests/build
 	rm -rf .tox/
 	rm -rf .cache/
-	find . -name '.pytest_cache' -exec rm -rf {} +
-	rm -f tests/test-server.lock
 
-	# clean build files:
-	rm -rf dist/
-	rm -rf build/
+.PHONY: clean-buildfiles
+clean-buildfiles:
+	rm -rf build
+
+.PHONY: clean-mypyfiles
+clean-mypyfiles:
+	find . -name '.mypy_cache' -exec rm -rf {} +
 
 .PHONY: style-check
 style-check:
-	@echo '[+] running ruff' ; ruff check .
-
-.PHONY: format
-format:
-	@ruff format .
+	@flake8
 
 .PHONY: type-check
 type-check:
-	@mypy
+	mypy sphinx
 
 .PHONY: doclinter
 doclinter:
-	@sphinx-lint --enable all --disable triple-backticks --max-line-length 85 --sort-by filename,line \
-			     $(addprefix -i doc/, _build _static _templates _themes) \
-	             AUTHORS.rst CHANGES.rst CODE_OF_CONDUCT.rst CONTRIBUTING.rst README.rst doc/
+	python utils/doclinter.py CHANGES *.rst doc/
 
 .PHONY: test
 test:
-	@$(PYTHON) -X dev -X warn_default_encoding -m pytest -v $(TEST)
+	@$(PYTHON) -m pytest -v $(TEST)
 
 .PHONY: covertest
 covertest:
-	@$(PYTHON) -X dev -X warn_default_encoding -m pytest -v --cov=sphinx --junitxml=.junit.xml $(TEST)
+	@$(PYTHON) -m pytest -v --cov=sphinx --junitxml=.junit.xml $(TEST)
 
 .PHONY: build
 build:
-	@$(PYTHON) -m build .
+	@$(PYTHON) setup.py build
 
 .PHONY: docs
 docs:

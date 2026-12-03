@@ -1,19 +1,34 @@
-"""Docutils transforms used by Sphinx."""
+"""
+    sphinx.transforms.references
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Docutils transforms used by Sphinx.
 
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
-import docutils
-from docutils.transforms.references import DanglingReferences
+from typing import Any, Dict
+
+from docutils import nodes
+from docutils.transforms.references import DanglingReferences, Substitutions
 
 from sphinx.transforms import SphinxTransform
 
-if TYPE_CHECKING:
-    from typing import Any
-
+if False:
+    # For type annotation
     from sphinx.application import Sphinx
-    from sphinx.util.typing import ExtensionMetadata
+
+
+class SubstitutionDefinitionsRemover(SphinxTransform):
+    """Remove ``substitution_definition node from doctrees."""
+
+    # should be invoked after Substitutions process
+    default_priority = Substitutions.default_priority + 1
+
+    def apply(self, **kwargs: Any) -> None:
+        for node in self.document.traverse(nodes.substitution_definition):
+            node.parent.remove(node)
 
 
 class SphinxDanglingReferences(DanglingReferences):
@@ -33,20 +48,16 @@ class SphinxDanglingReferences(DanglingReferences):
 
 class SphinxDomains(SphinxTransform):
     """Collect objects to Sphinx domains for cross references."""
-
     default_priority = 850
 
     def apply(self, **kwargs: Any) -> None:
-        self.env.domains._process_doc(
-            self.env, self.env.current_document.docname, self.document
-        )
+        for domain in self.env.domains.values():
+            domain.process_doc(self.env, self.env.docname, self.document)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
-    # Docutils 1.0 splits reference matching and reporting into separate
-    # transforms, which are already provided by the standalone reader.
-    if docutils.__version_info__[:2] < (1, 0):
-        app.add_transform(SphinxDanglingReferences)
+def setup(app: "Sphinx") -> Dict[str, Any]:
+    app.add_transform(SubstitutionDefinitionsRemover)
+    app.add_transform(SphinxDanglingReferences)
     app.add_transform(SphinxDomains)
 
     return {

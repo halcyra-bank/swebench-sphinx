@@ -1,46 +1,35 @@
-from __future__ import annotations
+"""
+    sphinx.testing.restructuredtext
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
+from os import path
+
+from docutils import nodes
+from docutils.core import publish_doctree
+
+from sphinx.application import Sphinx
+from sphinx.io import SphinxStandaloneReader
 from sphinx.parsers import RSTParser
-from sphinx.util.docutils import _parse_str_to_doctree
-
-if TYPE_CHECKING:
-    from docutils import nodes
-
-    from sphinx.application import Sphinx
+from sphinx.util.docutils import sphinx_domains
 
 
 def parse(app: Sphinx, text: str, docname: str = 'index') -> nodes.document:
-    """Parse a string as reStructuredText with Sphinx."""
-    config = app.config
-    env = app.env
-    registry = app.registry
-    srcdir = app.srcdir
-
-    # Get settings
-    settings_overrides = {
-        'env': env,
-        'gettext_compact': True,
-        'input_encoding': 'utf-8',
-        'output_encoding': 'unicode',
-        'traceback': True,
-    }
-
-    # Create parser
-    parser = RSTParser()
-    parser._config = config
-    parser._env = env
-
-    env.current_document.docname = docname
+    """Parse a string as reStructuredText with Sphinx application."""
     try:
-        return _parse_str_to_doctree(
-            text,
-            filename=srcdir / f'{docname}.rst',
-            default_settings=settings_overrides,
-            env=env,
-            parser=parser,
-            transforms=registry.get_transforms(),
-        )
+        app.env.temp_data['docname'] = docname
+        reader = SphinxStandaloneReader()
+        reader.setup(app)
+        parser = RSTParser()
+        parser.set_application(app)
+        with sphinx_domains(app.env):
+            return publish_doctree(text, path.join(app.srcdir, docname + '.rst'),
+                                   reader=reader,
+                                   parser=parser,
+                                   settings_overrides={'env': app.env,
+                                                       'gettext_compact': True})
     finally:
-        env.current_document.docname = ''
+        app.env.temp_data.pop('docname', None)

@@ -3,12 +3,11 @@ from collections import defaultdict
 from docutils.parsers.rst import directives
 
 from sphinx import addnodes
-from sphinx.application import Sphinx
 from sphinx.directives import ObjectDescription
-from sphinx.domains import Domain, Index
+from sphinx.domains import Domain
+from sphinx.domains import Index
 from sphinx.roles import XRefRole
 from sphinx.util.nodes import make_refnode
-from sphinx.util.typing import ExtensionMetadata
 
 
 class RecipeDirective(ObjectDescription):
@@ -26,8 +25,9 @@ class RecipeDirective(ObjectDescription):
 
     def add_target_and_index(self, name_cls, sig, signode):
         signode['ids'].append('recipe' + '-' + sig)
-        if 'contains' in self.options:
-            ingredients = [x.strip() for x in self.options.get('contains').split(',')]
+        if 'noindex' not in self.options:
+            ingredients = [
+                x.strip() for x in self.options.get('contains').split(',')]
 
             recipes = self.env.get_domain('recipe')
             recipes.add_recipe(sig, ingredients)
@@ -43,10 +43,9 @@ class IngredientIndex(Index):
     def generate(self, docnames=None):
         content = defaultdict(list)
 
-        recipes = {
-            name: (dispname, typ, docname, anchor)
-            for name, dispname, typ, docname, anchor, _ in self.domain.get_objects()
-        }
+        recipes = {name: (dispname, typ, docname, anchor)
+                   for name, dispname, typ, docname, anchor, _
+                   in self.domain.get_objects()}
         recipe_ingredients = self.domain.data['recipe_ingredients']
         ingredient_recipes = defaultdict(list)
 
@@ -62,15 +61,8 @@ class IngredientIndex(Index):
         for ingredient, recipe_names in ingredient_recipes.items():
             for recipe_name in recipe_names:
                 dispname, typ, docname, anchor = recipes[recipe_name]
-                content[ingredient].append((
-                    dispname,
-                    0,
-                    docname,
-                    anchor,
-                    docname,
-                    '',
-                    typ,
-                ))
+                content[ingredient].append(
+                    (dispname, 0, docname, anchor, docname, '', typ))
 
         # convert the dict to the sorted list of tuples expected
         content = sorted(content.items())
@@ -96,16 +88,9 @@ class RecipeIndex(Index):
         # first letter of the recipe as a key to group thing
         #
         # name, subtype, docname, anchor, extra, qualifier, description
-        for _name, dispname, typ, docname, anchor, _priority in recipes:
-            content[dispname[0].lower()].append((
-                dispname,
-                0,
-                docname,
-                anchor,
-                docname,
-                '',
-                typ,
-            ))
+        for name, dispname, typ, docname, anchor, _ in recipes:
+            content[dispname[0].lower()].append(
+                (dispname, 0, docname, anchor, docname, '', typ))
 
         # convert the dict to the sorted list of tuples expected
         content = sorted(content.items())
@@ -114,64 +99,59 @@ class RecipeIndex(Index):
 
 
 class RecipeDomain(Domain):
+
     name = 'recipe'
     label = 'Recipe Sample'
     roles = {
-        'ref': XRefRole(),
+        'ref': XRefRole()
     }
     directives = {
         'recipe': RecipeDirective,
     }
     indices = {
         RecipeIndex,
-        IngredientIndex,
+        IngredientIndex
     }
     initial_data = {
         'recipes': [],  # object list
         'recipe_ingredients': {},  # name -> object
     }
-    data_version = 0
 
     def get_full_qualified_name(self, node):
-        return f'recipe.{node.arguments[0]}'
+        return '{}.{}'.format('recipe', node.arguments[0])
 
     def get_objects(self):
-        yield from self.data['recipes']
+        for obj in self.data['recipes']:
+            yield(obj)
 
-    def resolve_xref(self, env, fromdocname, builder, typ, target, node, contnode):
-        match = [
-            (docname, anchor)
-            for name, sig, typ, docname, anchor, prio in self.get_objects()
-            if sig == target
-        ]
+    def resolve_xref(self, env, fromdocname, builder, typ, target, node,
+                     contnode):
+        match = [(docname, anchor)
+                 for name, sig, typ, docname, anchor, prio
+                 in self.get_objects() if sig == target]
 
         if len(match) > 0:
             todocname = match[0][0]
             targ = match[0][1]
 
-            return make_refnode(builder, fromdocname, todocname, targ, contnode, targ)
+            return make_refnode(builder, fromdocname, todocname, targ,
+                                contnode, targ)
         else:
             print('Awww, found nothing')
             return None
 
     def add_recipe(self, signature, ingredients):
         """Add a new recipe to the domain."""
-        name = f'recipe.{signature}'
-        anchor = f'recipe-{signature}'
+        name = '{}.{}'.format('recipe', signature)
+        anchor = 'recipe-{}'.format(signature)
 
         self.data['recipe_ingredients'][name] = ingredients
         # name, dispname, type, docname, anchor, priority
-        self.data['recipes'].append((
-            name,
-            signature,
-            'Recipe',
-            self.env.current_document.docname,
-            anchor,
-            0,
-        ))
+        self.data['recipes'].append(
+            (name, signature, 'Recipe', self.env.docname, anchor, 0))
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app):
     app.add_domain(RecipeDomain)
 
     return {
