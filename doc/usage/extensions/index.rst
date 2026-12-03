@@ -21,7 +21,6 @@ These extensions are built in and can be activated by respective entries in the
 .. toctree::
    :maxdepth: 1
 
-   apidoc
    autodoc
    autosectionlabel
    autosummary
@@ -70,14 +69,11 @@ Where to put your own extensions?
 Extensions local to a project should be put within the project's directory
 structure.  Set Python's module search path, ``sys.path``, accordingly so that
 Sphinx can find them.  For example, if your extension ``foo.py`` lies in the
-``exts`` subdirectory of the project root, put into :file:`conf.py`:
+``exts`` subdirectory of the project root, put into :file:`conf.py`::
 
-.. code-block:: python
+   import sys, os
 
-   import sys
-   from pathlib import Path
-
-   sys.path.append(str(Path('exts').resolve()))
+   sys.path.append(os.path.abspath('exts'))
 
    extensions = ['foo']
 

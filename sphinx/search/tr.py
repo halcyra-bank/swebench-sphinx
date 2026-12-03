@@ -1,6 +1,8 @@
-"""Turkish search language."""
+"""Turkish search language: includes the JS Turkish stemmer."""
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING, Dict, Set
 
 import snowballstemmer
 
@@ -11,10 +13,9 @@ class SearchTurkish(SearchLanguage):
     lang = 'tr'
     language_name = 'Turkish'
     js_stemmer_rawcode = 'turkish-stemmer.js'
-    stopwords = frozenset()
+    stopwords: set[str] = set()
 
-    def __init__(self, options: dict[str, str]) -> None:
-        super().__init__(options)
+    def init(self, options: dict) -> None:
         self.stemmer = snowballstemmer.stemmer('turkish')
 
     def stem(self, word: str) -> str:

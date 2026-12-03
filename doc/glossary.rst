@@ -26,36 +26,19 @@ Glossary
       Sphinx and custom extensions can add their own.  The basic directive
       syntax looks like this:
 
-      .. code-block:: rst
+      .. sourcecode:: rst
 
-         .. directive-name:: argument ...
+         .. directivename:: argument ...
             :option: value
 
             Content of the directive.
 
       See :ref:`rst-directives` for more information.
 
-   doctree
-      The in-memory representation of a parsed document: a tree of docutils
-      nodes whose root is a :class:`docutils.nodes.document` instance.
-      Sphinx creates one doctree for each source file during the reading
-      phase, and many :ref:`events <events>` pass a doctree to their callbacks,
-      which may inspect or modify it in-place.
-
-      Docutils does not provide API documentation for its node classes;
-      the available node types and their attributes are described in
-      `The Docutils Document Tree
-      <https://docutils.sourceforge.io/docs/ref/doctree.html>`__,
-      and the implementation is in the `docutils.nodes
-      <https://sourceforge.net/p/docutils/code/HEAD/tree/trunk/docutils/docutils/nodes.py>`__
-      module.  Nodes added by Sphinx are documented in :ref:`nodes`.
-      See also :ref:`build-phases`.
-
    document name
-      Since reStructuredText source files can have different extensions
-      (some people like ``.txt``, some like ``.rst`` -- the extension can be
-      configured with :confval:`source_suffix`)
-      and different OSes have different path
+      Since reST source files can have different extensions (some people like
+      ``.txt``, some like ``.rst`` -- the extension can be configured with
+      :confval:`source_suffix`) and different OSes have different path
       separators, Sphinx abstracts them: :dfn:`document names` are always
       relative to the :term:`source directory`, the extension is stripped, and
       path separators are converted to slashes.  All values, parameters and such
@@ -76,7 +59,7 @@ Glossary
       means that extensions that support the documentation of whole new
       languages are much easier to write.
 
-      For more information, refer to :doc:`/usage/domains/index`.
+      For more information, refer to :doc:`/usage/restructuredtext/domains`.
 
    environment
       A structure where information about all documents under the root is saved,
@@ -91,8 +74,10 @@ Glossary
      For more information, refer to :doc:`/usage/extensions/index`.
 
    master document
-   root document
       The document that contains the root :rst:dir:`toctree` directive.
+
+   root document
+      Same as :term:`master document`.
 
    object
       The basic building block of Sphinx documentation.  Every "object

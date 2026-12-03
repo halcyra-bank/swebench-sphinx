@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from docutils import nodes
-from docutils.nodes import Element
+from docutils.nodes import Element, Node
 
 from sphinx import addnodes
-from sphinx.deprecation import RemovedInSphinx11Warning
 from sphinx.locale import __
 from sphinx.util import logging, url_re
 from sphinx.util.matching import Matcher
@@ -17,9 +15,6 @@ from sphinx.util.nodes import _only_node_keep_children, clean_astext
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Set
-    from typing import Any
-
-    from docutils.nodes import Node
 
     from sphinx.builders import Builder
     from sphinx.environment import BuildEnvironment
@@ -29,9 +24,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def note_toctree(
-    env: BuildEnvironment, docname: str, toctreenode: addnodes.toctree
-) -> None:
+def note_toctree(env: BuildEnvironment, docname: str, toctreenode: addnodes.toctree) -> None:
     """Note a TOC tree directive in a document and gather information about
     file relations from it.
     """
@@ -54,6 +47,7 @@ def document_toc(env: BuildEnvironment, docname: str, tags: Tags) -> Node:
     For a ToC tree that shows the document's place in the
     ToC structure, use `get_toctree_for`.
     """
+
     tocdepth = env.metadata[docname].get('tocdepth', 0)
     try:
         toc = _toctree_copy(env.tocs[docname], 2, tocdepth, False, tags)
@@ -71,28 +65,19 @@ def global_toctree_for_doc(
     env: BuildEnvironment,
     docname: str,
     builder: Builder,
-    *,
-    tags: Tags = ...,  # type: ignore[assignment]  # ty: ignore[invalid-parameter-default]
-    collapse: bool = False,
-    includehidden: bool = True,
     maxdepth: int = 0,
     titles_only: bool = False,
+    collapse: bool = False,
+    includehidden: bool = True,
 ) -> Element | None:
     """Get the global ToC tree at a given document.
 
     This gives the global ToC, with all ancestors and their siblings.
     """
-    if tags is ...:
-        warnings.warn(
-            "'tags' will become a required keyword argument "
-            'for global_toctree_for_doc() in Sphinx 11.0.',
-            RemovedInSphinx11Warning,
-            stacklevel=2,
-        )
-        tags = builder.tags
 
-    resolved = (
-        _resolve_toctree(
+    toctrees: list[Element] = []
+    for toctree_node in env.master_doctree.findall(addnodes.toctree):
+        if toctree := _resolve_toctree(
             env,
             docname,
             builder,
@@ -102,12 +87,8 @@ def global_toctree_for_doc(
             titles_only=titles_only,
             collapse=collapse,
             includehidden=includehidden,
-            tags=tags,
-        )
-        for toctree_node in env.master_doctree.findall(addnodes.toctree)
-    )
-    toctrees = [toctree for toctree in resolved if toctree is not None]
-
+        ):
+            toctrees.append(toctree)
     if not toctrees:
         return None
     result = toctrees[0]
@@ -117,17 +98,9 @@ def global_toctree_for_doc(
 
 
 def _resolve_toctree(
-    env: BuildEnvironment,
-    docname: str,
-    builder: Builder,
-    toctree: addnodes.toctree,
-    *,
-    prune: bool = True,
-    maxdepth: int = 0,
-    titles_only: bool = False,
-    collapse: bool = False,
-    includehidden: bool = False,
-    tags: Tags,
+    env: BuildEnvironment, docname: str, builder: Builder, toctree: addnodes.toctree,
+    prune: bool = True, maxdepth: int = 0, titles_only: bool = False,
+    collapse: bool = False, includehidden: bool = False,
 ) -> Element | None:
     """Resolve a *toctree* node into individual bullet lists with titles
     as items, returning None (if no containing titles are found) or
@@ -140,6 +113,7 @@ def _resolve_toctree(
     If *collapse* is True, all branches not containing docname will
     be collapsed.
     """
+
     if toctree.get('hidden', False) and not includehidden:
         return None
 
@@ -159,8 +133,7 @@ def _resolve_toctree(
     # </ul>
     #
     # The transformation is made in two passes in order to avoid
-    # interactions between marking and pruning the tree.
-    # See: https://github.com/sphinx-doc/sphinx/issues/1046
+    # interactions between marking and pruning the tree (see bug #1046).
 
     toctree_ancestors = _get_toctree_ancestors(env.toctree_includes, docname)
     included = Matcher(env.config.include_patterns)
@@ -178,7 +151,7 @@ def _resolve_toctree(
         titles_only,
         collapse,
         includehidden,
-        tags,
+        builder.tags,
         toctree_ancestors,
         included,
         excluded,
@@ -196,7 +169,7 @@ def _resolve_toctree(
         caption_node.rawsource = toctree['rawcaption']
         if hasattr(toctree, 'uid'):
             # move uid to caption_node to translate it
-            caption_node.uid = toctree.uid  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]  # pyrefly: ignore [missing-attribute]
+            caption_node.uid = toctree.uid  # type: ignore[attr-defined]
             del toctree.uid
         newnode.append(caption_node)
     newnode.extend(tocentries)
@@ -204,11 +177,9 @@ def _resolve_toctree(
 
     # prune the tree to maxdepth, also set toc depth and current classes
     _toctree_add_classes(newnode, 1, docname)
-    newnode = _toctree_copy(newnode, 1, maxdepth if prune else 0, collapse, tags)
+    newnode = _toctree_copy(newnode, 1, maxdepth if prune else 0, collapse, builder.tags)
 
-    if (
-        isinstance(newnode[-1], nodes.Element) and len(newnode[-1]) == 0
-    ):  # No titles found
+    if isinstance(newnode[-1], nodes.Element) and len(newnode[-1]) == 0:  # No titles found
         return None
 
     # set the target paths in the toctrees (they are not known at TOC
@@ -236,20 +207,11 @@ def _entries_from_toctree(
 ) -> list[Element]:
     """Return TOC entries for a toctree node."""
     entries: list[Element] = []
-    for title, ref in toctreenode['entries']:
+    for (title, ref) in toctreenode['entries']:
         try:
             toc, refdoc = _toctree_entry(
-                title,
-                ref,
-                env,
-                prune,
-                collapse,
-                tags,
-                toctree_ancestors,
-                included,
-                excluded,
-                toctreenode,
-                parents,
+                title, ref, env, prune, collapse, tags, toctree_ancestors,
+                included, excluded, toctreenode, parents,
             )
         except LookupError:
             continue
@@ -288,7 +250,7 @@ def _entries_from_toctree(
                     included,
                     excluded,
                     sub_toc_node,
-                    [refdoc, *parents],
+                    [refdoc] + parents,
                     subtree=True,
                 ),
                 start=sub_toc_node.parent.index(sub_toc_node) + 1,
@@ -331,14 +293,10 @@ def _toctree_entry(
             toc = _toctree_generated_entry(title, ref)
         else:
             if ref in parents:
-                logger.warning(
-                    __('circular toctree references detected, ignoring: %s <- %s'),
-                    ref,
-                    ' <- '.join(parents),
-                    location=ref,
-                    type='toc',
-                    subtype='circular',
-                )
+                logger.warning(__('circular toctree references '
+                                  'detected, ignoring: %s <- %s'),
+                               ref, ' <- '.join(parents),
+                               location=ref, type='toc', subtype='circular')
                 msg = 'circular reference'
                 raise LookupError(msg)
 
@@ -355,30 +313,20 @@ def _toctree_entry(
 
         if not toc.children:
             # empty toc means: no titles will show up in the toctree
-            logger.warning(
-                __(
-                    'toctree contains reference to document %r that '
-                    "doesn't have a title: no link will be generated"
-                ),
-                ref,
-                location=toctreenode,
-                type='toc',
-                subtype='no_title',
-            )
+            logger.warning(__('toctree contains reference to document %r that '
+                              "doesn't have a title: no link will be generated"),
+                           ref, location=toctreenode)
     except KeyError:
         # this is raised if the included file does not exist
-        ref_path = str(env.doc2path(ref, False))
+        ref_path = env.doc2path(ref, False)
         if excluded(ref_path):
             message = __('toctree contains reference to excluded document %r')
-            subtype = 'excluded'
         elif not included(ref_path):
             message = __('toctree contains reference to non-included document %r')
-            subtype = 'not_included'
         else:
-            message = __('toctree contains reference to non-existing document %r')
-            subtype = 'not_readable'
+            message = __('toctree contains reference to nonexisting document %r')
 
-        logger.warning(message, ref, location=toctreenode, type='toc', subtype=subtype)
+        logger.warning(message, ref, location=toctreenode)
         raise
     return toc, refdoc
 
@@ -386,9 +334,9 @@ def _toctree_entry(
 def _toctree_url_entry(title: str, ref: str) -> nodes.bullet_list:
     if title is None:
         title = ref
-    reference = nodes.reference(
-        '', '', internal=False, refuri=ref, anchorname='', *[nodes.Text(title)]
-    )
+    reference = nodes.reference('', '', internal=False,
+                                refuri=ref, anchorname='',
+                                *[nodes.Text(title)])
     para = addnodes.compact_paragraph('', '', reference)
     item = nodes.list_item('', para)
     toc = nodes.bullet_list('', item)
@@ -396,17 +344,16 @@ def _toctree_url_entry(title: str, ref: str) -> nodes.bullet_list:
 
 
 def _toctree_self_entry(
-    title: str,
-    ref: str,
-    titles: dict[str, nodes.title],
+    title: str, ref: str, titles: dict[str, nodes.title],
 ) -> nodes.bullet_list:
     # 'self' refers to the document from which this
     # toctree originates
     if not title:
         title = clean_astext(titles[ref])
-    reference = nodes.reference(
-        '', '', internal=True, refuri=ref, anchorname='', *[nodes.Text(title)]
-    )
+    reference = nodes.reference('', '', internal=True,
+                                refuri=ref,
+                                anchorname='',
+                                *[nodes.Text(title)])
     para = addnodes.compact_paragraph('', '', reference)
     item = nodes.list_item('', para)
     # don't show subitems
@@ -420,7 +367,8 @@ def _toctree_generated_entry(title: str, ref: str) -> nodes.bullet_list:
     docname, sectionname = StandardDomain._virtual_doc_names[ref]
     if not title:
         title = sectionname
-    reference = nodes.reference('', title, internal=True, refuri=docname, anchorname='')
+    reference = nodes.reference('', title, internal=True,
+                                refuri=docname, anchorname='')
     para = addnodes.compact_paragraph('', '', reference)
     item = nodes.list_item('', para)
     # don't show subitems
@@ -482,86 +430,52 @@ def _toctree_add_classes(node: Element, depth: int, docname: str) -> None:
                     subnode = subnode.parent
 
 
-def _toctree_copy[ET: Element](
-    node: ET, depth: int, maxdepth: int, collapse: bool, tags: Tags
-) -> ET:
+ET = TypeVar('ET', bound=Element)
+
+
+def _toctree_copy(node: ET, depth: int, maxdepth: int, collapse: bool, tags: Tags) -> ET:
     """Utility: Cut and deep-copy a TOC at a specified depth."""
-    assert not isinstance(node, addnodes.only)
-    depth = max(depth - 1, 1)
-    copied = _toctree_copy_seq(node, depth, maxdepth, collapse, tags, initial_call=True)
-    assert len(copied) == 1
-    return copied[0]  # type: ignore[return-value]  # ty: ignore[invalid-return-type]
+    keep_bullet_list_sub_nodes = (depth <= 1
+                                  or ((depth <= maxdepth or maxdepth <= 0)
+                                      and (not collapse or 'iscurrent' in node)))
 
-
-def _toctree_copy_seq(
-    node: Node,
-    depth: int,
-    maxdepth: int,
-    collapse: bool,
-    tags: Tags,
-    *,
-    initial_call: bool = False,
-    is_current: bool = False,
-) -> list[Element]:
-    copy: Element
-    if isinstance(node, (addnodes.compact_paragraph, nodes.list_item)):
-        # for <p> and <li>, just recurse
-        copy = node.copy()
-        for subnode in node.children:
-            copy += _toctree_copy_seq(  # type: ignore[assignment,operator]
-                subnode, depth, maxdepth, collapse, tags, is_current='iscurrent' in node
-            )
-        return [copy]
-
-    if isinstance(node, nodes.bullet_list):
-        # for <ul>, copy if the entry is top-level
-        # or, copy if the depth is within bounds and;
-        # collapsing is disabled or the sub-entry's parent is 'current'.
-        # The boolean is constant so is calculated outwith the loop.
-        keep_bullet_list_sub_nodes = depth <= 1 or (
-            (depth <= maxdepth or maxdepth <= 0)
-            and (not collapse or is_current or 'iscurrent' in node)
-        )
-        if not keep_bullet_list_sub_nodes and not initial_call:
-            return []
-        depth += 1
-        copy = node.copy()
-        for subnode in node.children:
-            copy += _toctree_copy_seq(
-                subnode, depth, maxdepth, collapse, tags, is_current='iscurrent' in node
-            )
-        return [copy]
-
-    if isinstance(node, addnodes.toctree):
-        # copy sub toctree nodes for later processing
-        return [node.copy()]
-
-    if isinstance(node, addnodes.only):
-        # only keep children if the only node matches the tags
-        if not _only_node_keep_children(node, tags):
-            return []
-        copied: list[Element] = []
-        for subnode in node.children:
-            copied += _toctree_copy_seq(
-                subnode, depth, maxdepth, collapse, tags, is_current='iscurrent' in node
-            )
-        return copied
-
-    if isinstance(node, (nodes.reference, nodes.title)):
-        # deep copy references and captions
-        sub_node_copy = node.copy()
-        sub_node_copy.children = [child.deepcopy() for child in node.children]
-        for child in sub_node_copy.children:
-            child.parent = sub_node_copy
-        return [sub_node_copy]
-
-    msg = f'Unexpected node type {node.__class__.__name__!r}!'
-    raise ValueError(msg)
+    copy = node.copy()
+    for subnode in node.children:
+        if isinstance(subnode, (addnodes.compact_paragraph, nodes.list_item)):
+            # for <p> and <li>, just recurse
+            copy.append(_toctree_copy(subnode, depth, maxdepth, collapse, tags))
+        elif isinstance(subnode, nodes.bullet_list):
+            # for <ul>, copy if the entry is top-level
+            # or, copy if the depth is within bounds and;
+            # collapsing is disabled or the sub-entry's parent is 'current'.
+            # The boolean is constant so is calculated outwith the loop.
+            if keep_bullet_list_sub_nodes:
+                copy.append(_toctree_copy(subnode, depth + 1, maxdepth, collapse, tags))
+        elif isinstance(subnode, addnodes.toctree):
+            # copy sub toctree nodes for later processing
+            copy.append(subnode.copy())
+        elif isinstance(subnode, addnodes.only):
+            # only keep children if the only node matches the tags
+            if _only_node_keep_children(subnode, tags):
+                for child in subnode.children:
+                    copy.append(_toctree_copy(
+                        child, depth, maxdepth, collapse, tags,  # type: ignore[type-var]
+                    ))
+        elif isinstance(subnode, (nodes.reference, nodes.title)):
+            # deep copy references and captions
+            sub_node_copy = subnode.copy()
+            sub_node_copy.children = [child.deepcopy() for child in subnode.children]
+            for child in sub_node_copy.children:
+                child.parent = sub_node_copy
+            copy.append(sub_node_copy)
+        else:
+            msg = f'Unexpected node type {subnode.__class__.__name__!r}!'
+            raise ValueError(msg)
+    return copy
 
 
 def _get_toctree_ancestors(
-    toctree_includes: dict[str, list[str]],
-    docname: str,
+    toctree_includes: dict[str, list[str]], docname: str,
 ) -> Set[str]:
     parent: dict[str, str] = {}
     for p, children in toctree_includes.items():
@@ -582,43 +496,18 @@ class TocTree:
     def note(self, docname: str, toctreenode: addnodes.toctree) -> None:
         note_toctree(self.env, docname, toctreenode)
 
-    def resolve(
-        self,
-        docname: str,
-        builder: Builder,
-        toctree: addnodes.toctree,
-        prune: bool = True,
-        maxdepth: int = 0,
-        titles_only: bool = False,
-        collapse: bool = False,
-        includehidden: bool = False,
-    ) -> Element | None:
+    def resolve(self, docname: str, builder: Builder, toctree: addnodes.toctree,
+                prune: bool = True, maxdepth: int = 0, titles_only: bool = False,
+                collapse: bool = False, includehidden: bool = False) -> Element | None:
         return _resolve_toctree(
-            self.env,
-            docname,
-            builder,
-            toctree,
-            prune=prune,
-            maxdepth=maxdepth,
-            titles_only=titles_only,
-            collapse=collapse,
-            includehidden=includehidden,
-            tags=builder.tags,
+            self.env, docname, builder, toctree, prune,
+            maxdepth, titles_only, collapse, includehidden,
         )
-
-    def get_toctree_ancestors(self, docname: str) -> list[str]:
-        return [*_get_toctree_ancestors(self.env.toctree_includes, docname)]
 
     def get_toc_for(self, docname: str, builder: Builder) -> Node:
-        return document_toc(self.env, docname, self.env._tags)
+        return document_toc(self.env, docname, self.env.app.builder.tags)
 
     def get_toctree_for(
-        self,
-        docname: str,
-        builder: Builder,
-        collapse: bool,
-        **kwargs: Any,
+        self, docname: str, builder: Builder, collapse: bool, **kwargs: Any,
     ) -> Element | None:
-        return global_toctree_for_doc(
-            self.env, docname, builder, tags=builder.tags, collapse=collapse, **kwargs
-        )
+        return global_toctree_for_doc(self.env, docname, builder, collapse=collapse, **kwargs)

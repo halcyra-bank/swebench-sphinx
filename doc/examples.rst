@@ -2,4 +2,4 @@
 
 .. _examples:
 
-.. include:: ../EXAMPLES.rst
+.. include:: ../EXAMPLES

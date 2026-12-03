@@ -1,5 +1,3 @@
-.. _ext-intersphinx:
-
 :mod:`sphinx.ext.intersphinx` -- Link to other projects' documentation
 ======================================================================
 
@@ -9,9 +7,6 @@
 .. index:: pair: automatic; linking
 
 .. versionadded:: 0.5
-
-.. role:: code-py(code)
-   :language: Python
 
 This extension can generate links to the documentation of objects in external
 projects, either explicitly through the :rst:role:`external` role, or as a
@@ -57,8 +52,6 @@ To use Intersphinx linking, add ``'sphinx.ext.intersphinx'`` to your
 linking:
 
 .. confval:: intersphinx_mapping
-   :type: :code-py:`dict[str, tuple[str, tuple[str, tuple[str | None, ...]]]]`
-   :default: :code-py:`{}`
 
    This config value contains the locations and names of other projects that
    should be linked to in this documentation.
@@ -83,7 +76,7 @@ linking:
 
    The unique identifier can be used in the :rst:role:`external` role, so that
    it is clear which intersphinx set the target belongs to.  A link like
-   ``:external+python:ref:`comparison manual <comparisons>``` will link to the
+   ``external:python+ref:`comparison manual <comparisons>``` will link to the
    label "comparisons" in the doc set "python", if it exists.
 
    **Example**
@@ -133,55 +126,46 @@ linking:
                   ('../../otherbook/build/html/objects.inv', None)),
       }
 
-.. confval:: intersphinx_resolve_self
-   :type: :code-py:`str`
-   :default: :code-py:`''`
+   **Old format for this config value**
 
-   If provided, :confval:`!intersphinx_resolve_self` overrides intersphinx's
-   resolution mechanism to resolve all references to the current project,
-   rather than an external reference.
-   This is useful when documentation is shared between projects,
-   with the 'upstream' or 'parent' project using intersphinx-style references
-   in its documentation.
-   For example, a project such as *Astropy* might set:
+   .. deprecated:: 6.2
 
-   .. code-block:: python
+   .. RemovedInSphinx80Warning
 
-      intersphinx_resolve_self = 'astropy'
+   .. caution:: This is the format used before Sphinx 1.0.
+                It is deprecated and will be removed in Sphinx 8.0.
 
-   Projects re-using *Astropy*'s documentation or inheriting their docstrings
-   would then configure their :confval:`!intersphinx_mapping` with
-   an :code-py:`'astropy'` key, pointing to *astropy*'s :file:`objects.inv`.
-   For example:
+   A dictionary mapping URIs to either ``None`` or an URI.  The keys are the
+   base URI of the foreign Sphinx documentation sets and can be local paths or
+   HTTP URIs.  The values indicate where the inventory file can be found: they
+   can be ``None`` (at the same location as the base URI) or another local or
+   HTTP URI.
 
-   .. code-block:: python
+   Example:
 
-      intersphinx_mapping = {
-          'astropy': ('https://docs.astropy.org/en/stable/', None),
-      }
+   .. code:: python
+
+      intersphinx_mapping = {'https://docs.python.org/': None}
+
 
 .. confval:: intersphinx_cache_limit
-   :type: :code-py:`int`
-   :default: :code-py:`5` (five days)
 
-   The maximum number of days to cache remote inventories.
-   Set this to a negative value to cache inventories for unlimited time.
+   The maximum number of days to cache remote inventories.  The default is
+   ``5``, meaning five days.  Set this to a negative value to cache inventories
+   for unlimited time.
 
 .. confval:: intersphinx_timeout
-   :type: :code-py:`int | float | None`
-   :default: :code-py:`None`
 
-   The number of seconds for timeout. Use ``None`` for no timeout.
+   The number of seconds for timeout.  The default is ``None``, meaning do not
+   timeout.
 
    .. note::
 
       timeout is not a time limit on the entire response download; rather, an
-      exception is raised if the server has not issued a response for *timeout*
+      exception is raised if the server has not issued a response for timeout
       seconds.
 
 .. confval:: intersphinx_disabled_reftypes
-   :type: :code-py:`Sequence[str]`
-   :default: :code-py:`['std:doc']`
 
    .. versionadded:: 4.3
 
@@ -196,6 +180,8 @@ linking:
    - the name of a domain, and a wildcard, e.g.,
      ``std:*``, ``py:*``, or ``cpp:*``, or
    - simply a wildcard ``*``.
+
+   The default value is ``['std:doc']``.
 
    When a non-:rst:role:`external` cross-reference is being resolved by
    intersphinx, skip resolution if it matches one of the specifications in this
@@ -232,7 +218,6 @@ The Intersphinx extension provides the following role.
      e.g., ``:external:py:class:`zipfile.ZipFile```, or
    - ``:external:reftype:`target```,
      e.g., ``:external:doc:`installation```.
-     With this shorthand, the domain is assumed to be ``std``.
 
    If you would like to constrain the lookup to a specific external project,
    then the key of the project, as specified in :confval:`intersphinx_mapping`,
@@ -247,12 +232,10 @@ Showing all links of an Intersphinx mapping file
 ------------------------------------------------
 
 To show all Intersphinx links and their targets of an Intersphinx mapping file,
-run ``python -m sphinx.ext.intersphinx url-or-path``.  This is helpful when
+run ``python -msphinx.ext.intersphinx url-or-path``.  This is helpful when
 searching for the root cause of a broken Intersphinx link in a documentation
-project.
-The following example prints the Intersphinx mapping of the Python documentation:
-
-.. code-block:: console
+project. The following example prints the Intersphinx mapping of the Python 3
+documentation::
 
    $ python -m sphinx.ext.intersphinx https://docs.python.org/3/objects.inv
 

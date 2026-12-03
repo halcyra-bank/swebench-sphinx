@@ -15,7 +15,7 @@ Contents:
 
    foo
    bar
-   https://sphinx-doc.org/
+   http://sphinx-doc.org/
    self
 
 .. only:: html
@@ -34,9 +34,8 @@ subsection
 subsubsection
 -------------
 
-Test for combination of 'globaltoc.html' and hidden toctree
-===========================================================
-.. https://github.com/sphinx-doc/sphinx/issues/1157
+Test for issue #1157
+====================
 
 This used to crash:
 
@@ -45,8 +44,8 @@ This used to crash:
 .. toctree::
    :hidden:
 
-   Latest reference <https://sphinx-doc.org/latest/>
-   Python <https://python.org/>
+   Latest reference <http://sphinx-doc.org/latest/>
+   Python <http://python.org/>
 
 Indices and tables
 ==================

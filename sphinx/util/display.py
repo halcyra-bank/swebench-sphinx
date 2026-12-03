@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import functools
+from typing import Any, Callable, TypeVar
 
-from sphinx._cli.util.colour import bold, terminal_supports_colour
 from sphinx.locale import __
 from sphinx.util import logging
+from sphinx.util.console import bold  # type: ignore[attr-defined]
 
-TYPE_CHECKING = False
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+if False:
+    from collections.abc import Iterable, Iterator
     from types import TracebackType
-    from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +22,10 @@ def display_chunk(chunk: Any) -> str:
     return str(chunk)
 
 
-def status_iterator[T](
+T = TypeVar('T')
+
+
+def status_iterator(
     iterable: Iterable[T],
     summary: str,
     color: str = 'darkgreen',
@@ -31,20 +33,19 @@ def status_iterator[T](
     verbosity: int = 0,
     stringify_func: Callable[[Any], str] = display_chunk,
 ) -> Iterator[T]:
-    # printing on a single line requires ANSI control sequences
-    single_line = verbosity < 1 and terminal_supports_colour()
+    single_line = verbosity < 1
     bold_summary = bold(summary)
     if length == 0:
         logger.info(bold_summary, nonl=True)
         for item in iterable:
-            logger.info('%s ', stringify_func(item), nonl=True, color=color)
+            logger.info(stringify_func(item) + ' ', nonl=True, color=color)
             yield item
     else:
         for i, item in enumerate(iterable, start=1):
             if single_line:
                 # clear the entire line ('Erase in Line')
                 logger.info('\x1b[2K', nonl=True)
-            logger.info(f'{bold_summary}[{i / length: >4.0%}] ', nonl=True)  # ruff: ignore[logging-f-string]
+            logger.info(f'{bold_summary}[{i / length: >4.0%}] ', nonl=True)  # NoQA: G004
             # Emit the string representation of ``item``
             logger.info(stringify_func(item), nonl=True, color=color)
             # If in single-line mode, emit a carriage return to move the cursor
@@ -60,12 +61,11 @@ class SkipProgressMessage(Exception):
 
 
 class progress_message:
-    def __init__(self, message: str, *, nonl: bool = True) -> None:
+    def __init__(self, message: str) -> None:
         self.message = message
-        self.nonl = nonl
 
     def __enter__(self) -> None:
-        logger.info(bold(self.message + '... '), nonl=self.nonl)
+        logger.info(bold(self.message + '... '), nonl=True)
 
     def __exit__(
         self,
@@ -73,22 +73,21 @@ class progress_message:
         val: BaseException | None,
         tb: TracebackType | None,
     ) -> bool:
-        prefix = '' if self.nonl else bold(self.message + ': ')
         if isinstance(val, SkipProgressMessage):
-            logger.info(prefix + __('skipped'))  # ruff: ignore[logging-string-concat]
+            logger.info(__('skipped'))
             if val.args:
                 logger.info(*val.args)
             return True
         elif val:
-            logger.info(prefix + __('failed'))  # ruff: ignore[logging-string-concat]
+            logger.info(__('failed'))
         else:
-            logger.info(prefix + __('done'))  # ruff: ignore[logging-string-concat]
+            logger.info(__('done'))
 
         return False
 
-    def __call__[**P, R](self, f: Callable[P, R]) -> Callable[P, R]:
+    def __call__(self, f: Callable) -> Callable:
         @functools.wraps(f)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:  # type: ignore[return]  # ty: ignore[invalid-return-type]
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             with self:
                 return f(*args, **kwargs)
 

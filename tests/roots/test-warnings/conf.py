@@ -1,6 +1,6 @@
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path.cwd().resolve()))
+sys.path.append(os.path.abspath('.'))
 
 extensions = ['sphinx.ext.autodoc']

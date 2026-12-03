@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import base64
-from pathlib import Path
+from os import path
 from typing import TYPE_CHECKING, NamedTuple, overload
-from urllib.parse import unquote_to_bytes
 
 import imagesize
 
@@ -14,10 +13,8 @@ if TYPE_CHECKING:
 
 try:
     from PIL import Image
-
-    PILLOW_AVAILABLE = True
 except ImportError:
-    PILLOW_AVAILABLE = False
+    Image = None
 
 mime_suffixes = {
     '.gif': 'image/gif',
@@ -27,7 +24,6 @@ mime_suffixes = {
     '.svg': 'image/svg+xml',
     '.svgz': 'image/svg+xml',
     '.ai': 'application/illustrator',
-    '.webp': 'image/webp',
 }
 _suffix_from_mime = {v: k for k, v in reversed(mime_suffixes.items())}
 
@@ -38,8 +34,7 @@ class DataURI(NamedTuple):
     data: bytes
 
 
-def get_image_size(filename: str | PathLike[str]) -> tuple[int, int] | None:
-    filename = Path(filename)
+def get_image_size(filename: str) -> tuple[int, int] | None:
     try:
         size = imagesize.get(filename)
         if size[0] == -1:
@@ -47,7 +42,7 @@ def get_image_size(filename: str | PathLike[str]) -> tuple[int, int] | None:
         elif isinstance(size[0], float) or isinstance(size[1], float):
             size = (int(size[0]), int(size[1]))
 
-        if size is None and PILLOW_AVAILABLE:  # fallback to Pillow
+        if size is None and Image:  # fallback to Pillow
             with Image.open(filename) as im:
                 size = im.size
 
@@ -57,24 +52,23 @@ def get_image_size(filename: str | PathLike[str]) -> tuple[int, int] | None:
 
 
 @overload
-def guess_mimetype(filename: PathLike[str] | str, default: str) -> str: ...
+def guess_mimetype(filename: PathLike[str] | str, default: str) -> str:
+    ...
 
 
 @overload
-def guess_mimetype(
-    filename: PathLike[str] | str, default: None = None
-) -> str | None: ...
+def guess_mimetype(filename: PathLike[str] | str, default: None = None) -> str | None:
+    ...
 
 
 def guess_mimetype(
     filename: PathLike[str] | str = '',
     default: str | None = None,
 ) -> str | None:
-    filename = Path(filename)
-    ext = filename.suffix.lower()
+    ext = path.splitext(filename)[1].lower()
     if ext in mime_suffixes:
         return mime_suffixes[ext]
-    if filename.exists():
+    if path.exists(filename):
         try:
             imgtype = _image_type_from_file(filename)
         except ValueError:
@@ -92,27 +86,20 @@ def parse_data_uri(uri: str) -> DataURI | None:
     if not uri.startswith('data:'):
         return None
 
-    if ',' not in uri:
-        msg = 'malformed data URI'
-        raise ValueError(msg)
-
     # data:[<MIME-type>][;charset=<encoding>][;base64],<data>
     mimetype = 'text/plain'
     charset = 'US-ASCII'
 
-    uri = uri[5:]
-    properties, _, data = uri.partition(',')
+    properties, data = uri[5:].split(',', 1)
     for prop in properties.split(';'):
         if prop == 'base64':
             pass  # skip
-        elif prop.lower().startswith('charset='):
+        elif prop.startswith('charset='):
             charset = prop[8:]
         elif prop:
-            mimetype = prop.lower()
+            mimetype = prop
 
-    image_data = unquote_to_bytes(data)  # data might be percent-encoded
-    if properties.endswith(';base64'):
-        image_data = base64.decodebytes(image_data)
+    image_data = base64.b64decode(data)
     return DataURI(mimetype, charset, image_data)
 
 
@@ -132,12 +119,12 @@ def _image_type_from_file(filename: PathLike[str] | str) -> str:
 
     # JPEG data
     # https://en.wikipedia.org/wiki/JPEG_File_Interchange_Format#File_format_structure
-    if header.startswith(b'\xff\xd8'):
+    if header.startswith(b'\xFF\xD8'):
         return 'jpeg'
 
     # Portable Network Graphics
     # https://en.wikipedia.org/wiki/PNG#File_header
-    if header.startswith(b'\x89PNG\r\n\x1a\n'):
+    if header.startswith(b'\x89PNG\r\n\x1A\n'):
         return 'png'
 
     # Scalable Vector Graphics

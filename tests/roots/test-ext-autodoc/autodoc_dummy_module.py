@@ -1,6 +1,6 @@
-from dummy import *  # ruff: ignore[undefined-local-with-import-star]
+from dummy import *
 
 
 def test():
     """Dummy function using dummy.*"""
-    dummy_function()  # ruff: ignore[undefined-local-with-import-star-usage]
+    dummy_function()

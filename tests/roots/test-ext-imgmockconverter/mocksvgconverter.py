@@ -1,36 +1,35 @@
-"""Does foo.svg --> foo.pdf with no change to the file."""
-
-from __future__ import annotations
+"""
+    Does foo.svg --> foo.pdf with no change to the file.
+"""
 
 import shutil
-from typing import TYPE_CHECKING
 
 from sphinx.transforms.post_transforms.images import ImageConverter
 
-if TYPE_CHECKING:
-    import os
+if False:
+    # For type annotation
+    from typing import Any, Dict  # NOQA
 
-    from sphinx.application import Sphinx
-    from sphinx.util.typing import ExtensionMetadata
-
+    from sphinx.application import Sphinx  # NOQA
 
 class MyConverter(ImageConverter):
     conversion_rules = [
         ('image/svg+xml', 'application/pdf'),
     ]
 
-    def is_available(self) -> bool:
+    def is_available(self):
+        # type: () -> bool
         return True
 
-    def convert(
-        self, _from: str | os.PathLike[str], _to: str | os.PathLike[str]
-    ) -> bool:
+    def convert(self, _from, _to):
+        # type: (unicode, unicode) -> bool
         """Mock converts the image from SVG to PDF."""
         shutil.copyfile(_from, _to)
         return True
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app):
+    # type: (Sphinx) -> Dict[unicode, Any]
     app.add_post_transform(MyConverter)
 
     return {

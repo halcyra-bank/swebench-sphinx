@@ -182,7 +182,7 @@ With
 Tables
 ------
 
-.. tabularcolumns:: |*{1}{L|}p{5cm}|*{1}{R}|
+.. tabularcolumns:: |L|p{5cm}|R|
 
 .. _my-table:
 
@@ -223,20 +223,6 @@ Tables with multirow and multicol:
    |    |
    +----+
 
-   +---+---+
-   | +---+ |
-   | | h | |
-   | +---+ |
-   +---+---+
-
-   .. rst-class:: longtable
-
-   +---+---+
-   | +---+ |
-   | | h | |
-   | +---+ |
-   +---+---+
-
 .. list-table::
    :header-rows: 0
 
@@ -244,19 +230,6 @@ Tables with multirow and multicol:
 
           figure in table
 
-   * - .. warning::
-
-          warning in table
-
-   * - .. seealso::
-
-          figure in a seealso in a table
-
-          .. figure:: img.png
-
-             with a caption
-
-             and a legend
 
 Figures
 -------
@@ -292,38 +265,24 @@ Figures
 Version markup
 --------------
 
-.. version-added:: 0.6
+.. versionadded:: 0.6
    Some funny **stuff**.
 
-.. version-changed:: 0.6
+.. versionchanged:: 0.6
    Even more funny stuff.
 
-.. version-deprecated:: 0.6
+.. deprecated:: 0.6
    Boring stuff.
 
-.. version-removed:: 0.6
-   Goodbye boring stuff.
+.. versionadded:: 1.2
 
-.. version-added:: 1.2
+   First paragraph of versionadded.
 
-   First paragraph of version-added.
+.. versionchanged:: 1.2
+   First paragraph of versionchanged.
 
-.. version-changed:: 1.2
-   First paragraph of version-changed.
+   Second paragraph of versionchanged.
 
-   Second paragraph of version-changed.
-
-.. version-added:: 0.6
-   Deprecated alias for version-added.
-
-.. version-changed:: 0.6
-   Deprecated alias for version-changed.
-
-.. deprecated:: 0.6
-   Deprecated alias for version-deprecated.
-
-.. versionremoved:: 0.6
-   Deprecated alias for version-removed.
 
 Code blocks
 -----------
@@ -349,7 +308,7 @@ Reference lookup underscore: [Ref_1]_
 
 .. seealso:: something, something else, something more
 
-   `Google <https://www.google.com>`_
+   `Google <http://www.google.com>`_
        For everything.
 
 .. hlist::
@@ -494,9 +453,3 @@ Smart quotes
 
 .. [#] Like footnotes.
 
-
-Link in a title: `Field lists <https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html#field-lists>`_
----------------------------------------------------------------------------------------------------------------------
-
-Again: https://www.sphinx-doc.org/en/master/usage/restructuredtext/basics.html#field-lists
-------------------------------------------------------------------------------------------

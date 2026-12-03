@@ -32,7 +32,7 @@ class CustomDataDescriptor:
 
     def meth(self):
         """Function."""
-        return 'The Answer'
+        return "The Answer"
 
 
 class CustomDataDescriptorMeta(type):
@@ -41,18 +41,15 @@ class CustomDataDescriptorMeta(type):
 
 class CustomDataDescriptor2(CustomDataDescriptor):
     """Descriptor class with custom metaclass docstring."""
-
     __metaclass__ = CustomDataDescriptorMeta
 
 
 def _funky_classmethod(name, b, c, d, docstring=None):
-    """Generates a classmethod for a class from a template by filling out some arguments."""
-
+    """Generates a classmethod for a class from a template by filling out
+    some arguments."""
     def template(cls, a, b, c, d=4, e=5, f=6):
         return a, b, c, d, e, f
-
     from functools import partial
-
     function = partial(template, b=b, c=c, d=d)
     function.__name__ = name
     function.__doc__ = docstring
@@ -73,7 +70,7 @@ class Derived(Base):
 class Class(Base):
     """Class to document."""
 
-    descr = CustomDataDescriptor('Descriptor instance docstring.')
+    descr = CustomDataDescriptor("Descriptor instance docstring.")
 
     def meth(self):
         """Function."""
@@ -107,11 +104,10 @@ class Class(Base):
     mdocattr = StringIO()
     """should be documented as well - süß"""
 
-    roger = _funky_classmethod('roger', 2, 3, 4)
+    roger = _funky_classmethod("roger", 2, 3, 4)
 
-    moore = _funky_classmethod(
-        'moore', 9, 8, 7, docstring='moore(a, e, f) -> happiness'
-    )
+    moore = _funky_classmethod("moore", 9, 8, 7,
+                               docstring="moore(a, e, f) -> happiness")
 
     def __init__(self, arg):
         self.inst_attr_inline = None  #: an inline documented instance attr
@@ -121,20 +117,22 @@ class Class(Base):
         """a documented instance attribute"""
         self._private_inst_attr = None  #: a private instance attribute
 
-    def __special1__(self):  # ruff: ignore[bad-dunder-method-name]
+    def __special1__(self):
         """documented special method"""
 
-    def __special2__(self):  # ruff: ignore[bad-dunder-method-name]
+    def __special2__(self):
         # undocumented special method
         pass
 
 
-class CustomDict(dict):  # ruff: ignore[subclass-builtin]
+class CustomDict(dict):
     """Docstring."""
 
 
 def function(foo, *args, **kwds):
-    """Return spam."""
+    """
+    Return spam.
+    """
     pass
 
 
@@ -154,7 +152,7 @@ class Outer:
 class DocstringSig:
     def meth(self):
         """meth(FOO, BAR=1) -> BAZ
-        First line of docstring
+First line of docstring
 
         rest of docstring
         """
@@ -181,7 +179,7 @@ class DocstringSig:
         return 456
 
 
-class StrRepr(str):  # ruff: ignore[subclass-builtin, no-slots-in-str-subclass]
+class StrRepr(str):
     def __repr__(self):
         return self
 
@@ -198,7 +196,7 @@ class InstAttCls:
     #: It can have multiple lines.
     ca1 = 'a'
 
-    ca2 = 'b'  #: Doc comment for InstAttCls.ca2. One line only.
+    ca2 = 'b'    #: Doc comment for InstAttCls.ca2. One line only.
 
     ca3 = 'c'
     """Docstring for class attribute InstAttCls.ca3."""
@@ -212,7 +210,9 @@ class InstAttCls:
 
 
 class EnumCls(enum.Enum):
-    """this is enum class"""
+    """
+    this is enum class
+    """
 
     #: doc for val1
     val1 = 12

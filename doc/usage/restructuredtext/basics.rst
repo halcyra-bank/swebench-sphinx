@@ -9,26 +9,24 @@ reStructuredText Primer
 reStructuredText is the default plaintext markup language used by Sphinx.  This
 section is a brief introduction to reStructuredText (reST) concepts and syntax,
 intended to provide authors with enough information to author documents
-productively.  Since reStructuredText was designed to be a simple, unobtrusive markup
+productively.  Since reST was designed to be a simple, unobtrusive markup
 language, this will not take too long.
 
 .. seealso::
 
    The authoritative `reStructuredText User Documentation
-   <https://docutils.sourceforge.io/rst.html>`_.
-   The "ref" links in this document link to the description of
-   the individual constructs in the reStructuredText reference.
+   <https://docutils.sourceforge.io/rst.html>`_.  The "ref" links in this
+   document link to the description of the individual constructs in the reST
+   reference.
 
 
 Paragraphs
 ----------
 
-The paragraph (:duref:`ref <paragraphs>`) is the most basic block
-in a reStructuredText document.
-Paragraphs are simply chunks of text separated by one or more blank lines.
-As in Python, indentation is significant in reStructuredText,
-so all lines of the same paragraph must be left-aligned
-to the same level of indentation.
+The paragraph (:duref:`ref <paragraphs>`) is the most basic block in a reST
+document.  Paragraphs are simply chunks of text separated by one or more blank
+lines.  As in Python, indentation is significant in reST, so all lines of the
+same paragraph must be left-aligned to the same level of indentation.
 
 
 .. _rst-inline-markup:
@@ -36,7 +34,7 @@ to the same level of indentation.
 Inline markup
 -------------
 
-The standard reStructuredText inline markup is quite simple: use
+The standard reST inline markup is quite simple: use
 
 * one asterisk: ``*text*`` for emphasis (italics),
 * two asterisks: ``**text**`` for strong emphasis (boldface), and
@@ -55,7 +53,7 @@ Be aware of some restrictions of this markup:
 These restrictions may be lifted in future versions of the docutils.
 
 It is also possible to replace or expand upon some of this inline markup with
-roles. Refer to :ref:`rst-roles` for more information.
+roles. Refer to :ref:`rst-roles-alt` for more information.
 
 
 Lists and Quote-like blocks
@@ -203,44 +201,14 @@ Two more syntaxes are supported: *CSV tables* and *List tables*. They use an
 Hyperlinks
 ----------
 
-.. _rst-external-links:
-
 External links
 ~~~~~~~~~~~~~~
 
-URLs and email addresses in text are automatically linked and do not need
-explicit markup at all.
-For example, https://domain.invalid/ is written with no special markup
-in the source of this document, and is recognised as an external hyperlink.
+Use ```Link text <https://domain.invalid/>`_`` for inline web links.  If the
+link text should be the web address, you don't need special markup at all, the
+parser finds links and mail addresses in ordinary text.
 
-To create text with a link, the best approach is generally to put the URL
-below the paragraph as follows (:duref:`ref <hyperlink-targets>`)::
-
-   This is a paragraph that contains `a link`_.
-
-   .. _a link: https://domain.invalid/
-
-This keeps the paragraph more readable in source code.
-
-Alternatively, you can embed the URL within the prose for an 'inline link'.
-This can lead to longer lines, but has the benefit of keeping the link text
-and the URL pointed to in the same place.
-This uses the following syntax: ```Link text <https://domain.invalid/>`__``
-(:duref:`ref <embedded-uris-and-aliases>`).
-
-.. important::
-
-   There must be a space between the link text
-   and the opening angle bracket ('``<``') for the URL.
-
-.. tip::
-
-   Use two trailing underscores when embedding the URL.
-   Technically, a single underscore works as well,
-   but that would create a named reference instead of an anonymous one.
-   Named references typically do not have a benefit when the URL is embedded.
-   Moreover, they have the disadvantage that you must make sure that you
-   do not use the same "Link text" for another link in your document.
+.. important:: There must be a space between the link text and the opening \< for the URL.
 
 You can also separate the link and the target definition (:duref:`ref
 <hyperlink-targets>`), like this::
@@ -252,8 +220,8 @@ You can also separate the link and the target definition (:duref:`ref
 Internal links
 ~~~~~~~~~~~~~~
 
-Internal linking is done via a special reStructuredText role provided by Sphinx,
-see the section on specific markup, :ref:`ref-role`.
+Internal linking is done via a special reST role provided by Sphinx, see the
+section on specific markup, :ref:`ref-role`.
 
 
 .. _rst-sections:
@@ -282,7 +250,7 @@ follow:
 * ``^`` for subsubsections
 * ``"`` for paragraphs
 
-Of course, you are free to use your own marker characters (see the reStructuredText
+Of course, you are free to use your own marker characters (see the reST
 documentation), and use a deeper nesting level, but keep in mind that most
 target formats (HTML, LaTeX) have a limited supported nesting depth.
 
@@ -313,12 +281,15 @@ at the beginning of documents.  Refer to :doc:`field-lists` for more
 information.
 
 
-.. _rst-roles:
+.. TODO This ref should be 'rst-roles', but that already exists. Rename the
+.. other ones
+
+.. _rst-roles-alt:
 
 Roles
 -----
 
-A role or "custom interpreted text role" (:dupage:`ref <roles>`) is an inline
+A role or "custom interpreted text role" (:duref:`ref <roles>`) is an inline
 piece of explicit markup. It signifies that the enclosed text should be
 interpreted in a specific way.  Sphinx uses this to provide semantic markup and
 cross-referencing of identifiers, as described in the appropriate section.  The
@@ -340,8 +311,8 @@ Refer to :doc:`roles` for roles added by Sphinx.
 Explicit Markup
 ---------------
 
-"Explicit markup" (:duref:`ref <explicit-markup-blocks>`) is used in
-reStructuredText for most constructs that need special handling, such as footnotes,
+"Explicit markup" (:duref:`ref <explicit-markup-blocks>`) is used in reST for
+most constructs that need special handling, such as footnotes,
 specially-highlighted paragraphs, comments, and generic directives.
 
 An explicit markup block begins with a line starting with ``..`` followed by
@@ -357,8 +328,8 @@ Directives
 ----------
 
 A directive (:duref:`ref <directives>`) is a generic block of explicit markup.
-Along with roles, it is one of the extension mechanisms of reStructuredText,
-and Sphinx makes heavy use of it.
+Along with roles, it is one of the extension mechanisms of reST, and Sphinx
+makes heavy use of it.
 
 Docutils supports the following directives:
 
@@ -402,19 +373,12 @@ Docutils supports the following directives:
 
     .. _rstclass:
 
-  - :dudir:`class <setting-class-attributes>`
-    (assign a class attribute to the next element)
+  - :dudir:`class` (assign a class attribute to the next element)
 
     .. note::
 
        When the default domain contains a ``class`` directive, this directive
        will be shadowed.  Therefore, Sphinx re-exports it as ``rst-class``.
-
-    .. tip::
-
-       If you want to add a class to a directive,
-       you may consider the ``:class:`` :dudir:`option <common-options>` instead,
-       which is supported by most directives and allows for a more compact notation.
 
 * HTML specifics:
 
@@ -480,7 +444,7 @@ it does not start with a space.
 Images
 ------
 
-reStructuredText supports an image directive (:dudir:`ref <image>`), used like so::
+reST supports an image directive (:dudir:`ref <image>`), used like so::
 
    .. image:: gnu.png
       (options)
@@ -546,9 +510,9 @@ footnotes without names (``[#]_``).
 Citations
 ---------
 
-Standard reStructuredText citations (:duref:`ref <citations>`) are supported,
-with the additional feature that they are "global",
-i.e. all citations can be referenced from all files.  Use them like so::
+Standard reST citations (:duref:`ref <citations>`) are supported, with the
+additional feature that they are "global", i.e. all citations can be referenced
+from all files.  Use them like so::
 
    Lorem ipsum [Ref]_ dolor sit amet.
 
@@ -561,9 +525,9 @@ numeric or begins with ``#``.
 Substitutions
 -------------
 
-reStructuredText supports "substitutions" (:duref:`ref <substitution-definitions>`),
-which are pieces of text and/or markup referred to in the text by ``|name|``.
-They are defined like footnotes with explicit markup blocks, like this::
+reST supports "substitutions" (:duref:`ref <substitution-definitions>`), which
+are pieces of text and/or markup referred to in the text by ``|name|``.  They
+are defined like footnotes with explicit markup blocks, like this::
 
    .. |name| replace:: replacement *text*
 
@@ -572,8 +536,8 @@ or this::
    .. |caution| image:: warning.png
                 :alt: Warning!
 
-See the :duref:`reStructuredText reference for substitutions
-<substitution-definitions>` for details.
+See the :duref:`reST reference for substitutions <substitution-definitions>`
+for details.
 
 .. index:: ! pair: global; substitutions
 
@@ -620,7 +584,7 @@ directive::
 
 will generate the following HTML output:
 
-.. code-block:: html
+.. code:: html
 
    <meta name="description" content="The Sphinx documentation builder">
    <meta name="keywords" content="Sphinx, documentation, builder">
@@ -647,18 +611,16 @@ configurations:
 Source encoding
 ---------------
 
-Sphinx supports source files that are encoded in UTF-8.
-This means that the full range of Unicode__ characters may be used
-directly in reStructuredText.
-
-__ https://www.unicode.org/
+Since the easiest way to include special characters like em dashes or copyright
+signs in reST is to directly write them as Unicode characters, one has to
+specify an encoding.  Sphinx assumes source files to be encoded in UTF-8 by
+default; you can change this with the :confval:`source_encoding` config value.
 
 
 Gotchas
 -------
 
-There are some problems one commonly runs into
-while authoring reStructuredText documents:
+There are some problems one commonly runs into while authoring reST documents:
 
 * **Separation of inline markup:** As said above, inline markup spans must be
   separated from the surrounding text by non-word characters, you have to use a

@@ -1,9 +1,6 @@
-# ruff: ignore[invalid-module-name]
 from __future__ import annotations
 
-from gettext import (
-    NullTranslations,  # ruff: ignore[typing-only-standard-library-import]
-)
+from gettext import NullTranslations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

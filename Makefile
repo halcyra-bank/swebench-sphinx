@@ -1,10 +1,7 @@
 PYTHON ?= python3
 
 .PHONY: all
-all: format style-check type-check doclinter test
-
-.PHONY: check
-check: style-check type-check doclinter
+all: style-check type-check test
 
 .PHONY: clean
 clean: clean
@@ -22,7 +19,7 @@ clean: clean
 	# clean generated:
 	find . -name '.DS_Store' -exec rm -f {} +
 
-	# clean rendered documentation:
+	# clean rendered documentation :
 	rm -rf doc/build/
 	rm -rf doc/_build/
 	rm -rf build/sphinx/
@@ -37,7 +34,6 @@ clean: clean
 	rm -rf .tox/
 	rm -rf .cache/
 	find . -name '.pytest_cache' -exec rm -rf {} +
-	rm -f tests/test-server.lock
 
 	# clean build files:
 	rm -rf dist/
@@ -45,21 +41,15 @@ clean: clean
 
 .PHONY: style-check
 style-check:
-	@echo '[+] running ruff' ; ruff check .
-
-.PHONY: format
-format:
-	@ruff format .
+	@flake8
 
 .PHONY: type-check
 type-check:
-	@mypy
+	mypy sphinx
 
 .PHONY: doclinter
 doclinter:
-	@sphinx-lint --enable all --disable triple-backticks --max-line-length 85 --sort-by filename,line \
-			     $(addprefix -i doc/, _build _static _templates _themes) \
-	             AUTHORS.rst CHANGES.rst CODE_OF_CONDUCT.rst CONTRIBUTING.rst README.rst doc/
+	sphinx-lint --enable line-too-long --max-line-length 85 CHANGES *.rst doc/
 
 .PHONY: test
 test:
