@@ -1,13 +1,14 @@
-"""Assets adapter for sphinx.environment."""
+"""
+    sphinx.environment.adapters.asset
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Assets adapter for sphinx.environment.
 
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
-from sphinx.util._pathlib import _StrPath
-
-if TYPE_CHECKING:
-    from sphinx.environment import BuildEnvironment
+from sphinx.environment import BuildEnvironment
 
 
 class ImageAdapter:
@@ -16,7 +17,7 @@ class ImageAdapter:
 
     def get_original_image_uri(self, name: str) -> str:
         """Get the original image URI."""
-        while _StrPath(name) in self.env.original_image_uri:
-            name = self.env.original_image_uri[_StrPath(name)]
+        while name in self.env.original_image_uri:
+            name = self.env.original_image_uri[name]
 
         return name

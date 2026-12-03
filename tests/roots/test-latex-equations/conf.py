@@ -1,2 +1,2 @@
-root_doc = 'equations'
+master_doc = 'equations'
 extensions = ['sphinx.ext.imgmath']

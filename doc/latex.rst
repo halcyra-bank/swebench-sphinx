@@ -4,45 +4,22 @@ LaTeX customization
 .. module:: latex
    :synopsis: LaTeX specifics.
 
-.. role:: code-tex(code)
-   :language: LaTeX
-
-.. _contents: https://docutils.sourceforge.io/docs/ref/rst/directives.html#table-of-contents
-
 .. raw:: latex
 
    \begingroup
    \sphinxsetup{%
-         TitleColor=DarkGoldenrod,
-         pre_border-width=2pt,
-         pre_border-right-width=8pt,
-         pre_padding=5pt,
-         pre_border-radius=5pt,
-         pre_background-TeXcolor=OldLace,
-         pre_border-TeXcolor=Gold!90,
-         pre_box-shadow=6pt 6pt,
-         pre_box-shadow-TeXcolor=gray!20,
-         %
-         div.warning_border-width=3pt,
-         div.warning_padding=6pt,
-         div.warning_padding-right=18pt,
-         div.warning_padding-bottom=18pt,
-         div.warning_border-TeXcolor=DarkCyan,
-         div.warning_background-TeXcolor=LightCyan,
-         div.warning_box-shadow=-12pt -12pt inset,
-         div.warning_box-shadow-TeXcolor=Cyan,
-         %
+         verbatimwithframe=false,
+         VerbatimColor={named}{OldLace},
+         TitleColor={named}{DarkGoldenrod},
+         hintBorderColor={named}{LightCoral},
          attentionborder=3pt,
-         attentionBorderColor=Crimson,
-         attentionBgColor=FloralWhite,
-         %
-         noteborder=1pt,
-         noteBorderColor=Olive,
-         noteBgColor=Olive!10,
-         div.note_border-top-width=0pt,
-         div.note_border-bottom-width=0pt,
-         hintBorderColor=LightCoral,
-   }
+         attentionBorderColor={named}{Crimson},
+         attentionBgColor={named}{FloralWhite},
+         noteborder=2pt,
+         noteBorderColor={named}{Olive},
+         cautionborder=3pt,
+         cautionBorderColor={named}{Cyan},
+         cautionBgColor={named}{LightCyan}}
    \relax
 
 Unlike :ref:`the HTML builders <html-themes>`, the ``latex`` builder does not
@@ -50,14 +27,11 @@ benefit from prepared themes. The :ref:`latex-options`, and particularly the
 :ref:`latex_elements <latex_elements_confval>` variable, provides much of the
 interface for customization. For example:
 
-.. code-block:: latex
+.. code-block:: python
 
    # inside conf.py
    latex_engine = 'xelatex'
    latex_elements = {
-       'passoptionstopackages': r'''
-   \PassOptionsToPackage{svgnames}{xcolor}
-   ''',
        'fontpkg': r'''
    \setmainfont{DejaVu Serif}
    \setsansfont{DejaVu Sans}
@@ -70,7 +44,6 @@ interface for customization. For example:
    \setlength{\cftsecindent}{\cftchapnumwidth}
    \setlength{\cftsecnumwidth}{1.25cm}
    ''',
-       'sphinxsetup': 'TitleColor=DarkGoldenrod',
        'fncychap': r'\usepackage[Bjornstrup]{fncychap}',
        'printindex': r'\footnotesize\raggedright\printindex',
    }
@@ -89,10 +62,7 @@ The ``latex_elements`` configuration setting
 
 A dictionary that contains LaTeX snippets overriding those Sphinx usually puts
 into the generated ``.tex`` files.  Its ``'sphinxsetup'`` key is described
-:ref:`separately <latexsphinxsetup>`.  It allows also local configurations
-inserted in generated files, via :dudir:`raw` directives.  For example, in
-the PDF documentation this chapter is styled especially, as will be described
-later.
+:ref:`separately <latexsphinxsetup>`.
 
 Keys that you may want to override include:
 
@@ -123,20 +93,14 @@ Keys that you may want to override include:
 
 ``'passoptionstopackages'``
    A string which will be positioned early in the preamble, designed to
-   contain :code-tex:`\\PassOptionsToPackage{options}{foo}` commands.
-
-   .. hint::
-
-      It may be also used for loading LaTeX packages very early in the
-      preamble.  For example package ``fancybox`` is incompatible with
-      being loaded via the ``'preamble'`` key, it must be loaded earlier.
+   contain ``\\PassOptionsToPackage{options}{foo}`` commands.
 
    Default: ``''``
 
    .. versionadded:: 1.4
 
 ``'babel'``
-   "babel" package inclusion, default :code-tex:`r'\\usepackage{babel}'` (the
+   "babel" package inclusion, default ``'\\usepackage{babel}'`` (the
    suitable document language string is passed as class option, and
    ``english`` is used if no language.) For Japanese documents, the
    default is the empty string.
@@ -151,11 +115,11 @@ Keys that you may want to override include:
 
    .. hint::
 
-      After modifying a core LaTeX key like this one, clean up the LaTeX
+      After modifiying a core LaTeX key like this one, clean up the LaTeX
       build repertory before next PDF build, else left-over auxiliary
       files are likely to break the build.
 
-   Default: :code-tex:`r'\\usepackage{babel}'` (for Japanese documents)
+   Default:  ``'\\usepackage{babel}'`` (``''`` for Japanese documents)
 
    .. versionchanged:: 1.5
       For :confval:`latex_engine` set to ``'xelatex'``, the default
@@ -165,64 +129,74 @@ Keys that you may want to override include:
       ``'lualatex'`` uses same default setting as ``'xelatex'``
 
    .. versionchanged:: 1.7.6
-      For French with ``'xelatex'`` (not ``'lualatex'``) the default is to
-      use ``babel``, not ``polyglossia``.
-
-   .. versionchanged:: 7.4.0
-      For French with ``'lualatex'`` the default is to use ``babel``.
-
-.. _fontpkg:
+      For French, ``xelatex`` and ``lualatex`` default to using
+      ``babel``, not ``polyglossia``.
 
 ``'fontpkg'``
-   Font package inclusion. The default with ``'pdflatex'`` is::
+   Font package inclusion. The default of ``'\\usepackage{times}'`` uses Times
+   for text, Helvetica for sans serif and Courier for monospace.
 
-      r"""\usepackage{tgtermes}
-      \usepackage{tgheros}
-      \renewcommand\ttdefault{txtt}
-      """
+   In order to support occasional Cyrillic (физика частиц) or Greek
+   letters (Σωματιδιακή φυσική) in a document whose language is
+   English or a Latin European one, the default set-up is enhanced (only for
+   ``'pdflatex'`` engine) to do:
 
-   For ``'xelatex'`` and ``'lualatex'`` on the other hand the
-   :code-tex:`\\setmainfont`, :code-tex:`\\setsansfont` and
-   :code-tex:`\\setmonofont` commands of LaTeX package ``fontspec`` (included
-   via :ref:`fontenc`) are used to set up the OpenType fonts GNU FreeSerif,
-   FreeSans, and FreeMono (scaled with ratio ``0.9``) as document fonts.
+   .. code-block:: latex
+
+      \substitutefont{LGR}{\rmdefault}{cmr}
+      \substitutefont{LGR}{\sfdefault}{cmss}
+      \substitutefont{LGR}{\ttdefault}{cmtt}
+      \substitutefont{X2}{\rmdefault}{cmr}
+      \substitutefont{X2}{\sfdefault}{cmss}
+      \substitutefont{X2}{\ttdefault}{cmtt}
+
+   This is activated only under the condition that the ``'fontenc'`` key is
+   configured to load the ``LGR`` (Greek) and/or ``X2`` (Cyrillic)
+   pdflatex-font encodings (if the :confval:`language` is set to a Cyrillic
+   language, this ``'fontpkg'`` key must be used as "times" package has no
+   direct support for it; then keep only ``LGR`` lines from the above, if
+   support is needed for Greek in the text).
+
+   The ``\substitutefont`` command is from the eponymous LaTeX package, which
+   is loaded by Sphinx if needed (on Ubuntu Xenial it is part of
+   ``texlive-latex-extra`` which is a Sphinx requirement).
+
+   Only if the document actually does contain Unicode Greek letters (in text)
+   or Cyrillic letters, will the above default set-up cause additional
+   requirements for the PDF build. On Ubuntu Xenial, these are the
+   ``texlive-lang-greek``, ``texlive-lang-cyrillic``, and (with the above
+   choice of fonts) the ``cm-super`` (or ``cm-super-minimal``) packages.
+
+   For ``'xelatex'`` and ``'lualatex'``, the default is to use the FreeFont
+   family: this OpenType font family supports both Cyrillic and Greek scripts
+   and is available as separate Ubuntu Xenial package ``fonts-freefont-otf``.
+   It is not necessary to install the much larger ``texlive-fonts-extra``
+   package.
+
+   ``'platex'`` (Japanese documents) engine supports individual Cyrillic and
+   Greek letters with no need of extra user set-up.
+
+   Default: ``'\\usepackage{times}'`` (or ``''`` when using a Cyrillic script)
 
    .. versionchanged:: 1.2
       Defaults to ``''`` when the :confval:`language` uses the Cyrillic
       script.
 
    .. versionchanged:: 2.0
-      Incorporates some font substitution commands to help support occasional
-      Greek or Cyrillic in a document using ``'pdflatex'`` engine.
-      At 4.0.0 these commands were moved to the ``'fontsubstitution'`` key.
-
-   .. versionchanged:: 4.0.0
-      The default font setting was changed.  As shown above it still uses
-      Times and Helvetica clones for serif and sans serif, but via better,
-      more complete TeX fonts and associated LaTeX packages.  The monospace
-      font has been changed to better match the Times clone.
-
-   .. versionchanged:: 8.1.0
-      The monospace font FreeMono used with Unicode engines is loaded at scale
-      ``0.9``.  This replaces the former mechanism via :ref:`fvset` which
-      configured code-blocks to use :code-tex:`\\small`.  Inline literals now
-      fit better in their surrounding text, and it is easier to set up custom
-      fonts, as :ref:`fvset` does not intervene anymore by default.
+      Added support for individual Greek and Cyrillic letters:
 
 ``'fncychap'``
    Inclusion of the "fncychap" package (which makes fancy chapter titles),
-   default :code-tex:`r'\\usepackage[Bjarne]{fncychap}'` for English documentation
+   default ``'\\usepackage[Bjarne]{fncychap}'`` for English documentation
    (this option is slightly customized by Sphinx),
-   :code-tex:`r'\\usepackage[Sonny]{fncychap}'` for internationalized docs (because
+   ``'\\usepackage[Sonny]{fncychap}'`` for internationalized docs (because
    the "Bjarne" style uses numbers spelled out in English).  Other
    "fncychap" styles you can try are "Lenny", "Glenn", "Conny", "Rejne" and
    "Bjornstrup".  You can also set this to ``''`` to disable fncychap.
 
-   Default: :code-tex:`r'\\usepackage[Bjarne]{fncychap}'` for English
-   documents, :code-tex:`r'\\usepackage[Sonny]{fncychap}'` for
-   internationalized documents, and ``''`` for Japanese documents.
-
-.. _preamble:
+   Default: ``'\\usepackage[Bjarne]{fncychap}'`` for English documents,
+       ``'\\usepackage[Sonny]{fncychap}'`` for internationalized documents, and
+       ``''`` for Japanese documents.
 
 ``'preamble'``
    Additional preamble content.  One may move all needed macros into some file
@@ -239,9 +213,6 @@ Keys that you may want to override include:
    .. code-block:: python
 
       latex_additional_files = ["mystyle.sty"]
-
-   Do not use ``.tex`` as suffix, else the file is submitted itself to the PDF
-   build process, use ``.tex.txt`` or ``.sty`` as in the examples above.
 
    Default: ``''``
 
@@ -266,10 +237,10 @@ Keys that you may want to override include:
 ``'extrapackages'``
    Additional LaTeX packages.  For example:
 
-   .. code-block:: latex
+   .. code-block:: python
 
        latex_elements = {
-           'extrapackages': r'\usepackage{isodate}'
+           'packages': r'\usepackage{isodate}'
        }
 
    The specified LaTeX packages will be loaded before
@@ -328,139 +299,115 @@ Keys that don't need to be overridden unless in special cases are:
 ``'inputenc'``
    "inputenc" package inclusion.
 
-   Default: :code-tex:`r'\\usepackage[utf8]{inputenc}'` when using pdflatex, else
-   ``''``.
-
-   .. note::
-
-      If using ``utf8x`` in place of ``utf8`` it is mandatory to extend the
-      LaTeX preamble with suitable ``\PreloadUnicodePage{<number>}`` commands,
-      as per the ``utf8x`` documentation (``texdoc ucs`` on a TeXLive based
-      TeX installation).  Else, unexpected and possibly hard-to-spot problems
-      (i.e. not causing a build crash) may arise in the PDF, in particular
-      regarding hyperlinks.
-
-      Even if these precautions are taken, PDF build via ``pdflatex`` engine
-      may crash due to upstream LaTeX not being fully compatible with
-      ``utf8x``.  For example, in certain circumstances related to
-      code-blocks, or attempting to include images whose filenames contain
-      Unicode characters.  Indeed, starting in 2015, upstream LaTeX with
-      ``pdflatex`` engine has somewhat enhanced native support for Unicode and
-      is becoming more and more incompatible with ``utf8x``.  In particular,
-      since the October 2019 LaTeX release, filenames can use Unicode
-      characters, and even spaces.  At Sphinx level this means e.g. that the
-      :dudir:`image` and :dudir:`figure` directives are now compatible with
-      such filenames for PDF via LaTeX output.  But this is broken if
-      ``utf8x`` is in use.
+   Default: ``'\\usepackage[utf8]{inputenc}'`` when using pdflatex, else
+       ``''``
 
    .. versionchanged:: 1.4.3
-      Previously :code-tex:`r'\\usepackage[utf8]{inputenc}'` was used for all
+      Previously ``'\\usepackage[utf8]{inputenc}'`` was used for all
       compilers.
 
 ``'cmappkg'``
    "cmap" package inclusion.
 
-   Default: :code-tex:`r'\\usepackage{cmap}'`
+   Default: ``'\\usepackage{cmap}'``
 
    .. versionadded:: 1.2
 
-.. _fontenc:
-
 ``'fontenc'``
-   Its default, for ``'pdflatex'`` as :confval:`latex_engine`, is
-   :code-tex:`r'\\usepackage[T1]{fontenc}'`.  Replace it (if using
-   ``'pdflatex'``) with:
+   "fontenc" package inclusion.
 
-   - :code-tex:`r'\\usepackage[X2,T1]{fontenc}'` if you need occasional
-     Cyrillic letters (физика частиц),
+   If ``'pdflatex'`` is the :confval:`latex_engine`, one can add ``LGR``
+   for support of Greek letters in the document, and also ``X2`` (or
+   ``T2A``) for Cyrillic letters, like this:
 
-   - :code-tex:`r'\\usepackage[LGR,T1]{fontenc}'` if you need occasional
-     Greek letters (Σωματιδιακή φυσική),
+   .. code-block:: latex
 
-   - :code-tex:`r'\\usepackage[LGR,X2,T1]{fontenc}'` if you need both.
+      r'\usepackage[LGR,X2,T1]{fontenc}'
 
-   The TeX installation may need some extra packages.  For example, on Ubuntu
-   xenial:
+   .. attention::
 
-   - ``texlive-lang-greek`` and ``cm-super`` are needed for Greek (``LGR``),
+      If Greek is main language, do not use this key.  Since Sphinx 2.2.1,
+      ``xelatex`` will be used automatically as :confval:`latex_engine`.
+      Formerly, Sphinx did not support producing PDF via LaTeX with Greek as
+      main language.
 
-   - ``texlive-lang-cyrillic`` and ``cm-super`` are needed for Cyrillic
-     (``X2``).
+      Prior to 2.0, Unicode Greek letters were escaped to use LaTeX math
+      mark-up.  This is not the case anymore, and the above must be used
+      (only in case of ``'pdflatex'`` engine) if the source contains such
+      Unicode Greek.
 
-   With ``'xelatex'`` and ``'lualatex'``, support for Greek and Cyrillic is
-   out-of-the-box: this :ref:`fontenc` key defaults to including the LaTeX
-   package ``fontspec`` (with some extras described below) and selects the GNU
-   FreeSerif font as body font.  See :ref:`fontpkg`.
+      On Ubuntu xenial, packages ``texlive-lang-greek`` and ``cm-super``
+      (for the latter, only if the ``'fontpkg'`` setting is left to its
+      default) are needed for ``LGR`` to work.  In place of ``cm-super``
+      one can install smaller ``cm-super-minimal``, but it requires the
+      LaTeX document to execute ``\usepackage[10pt]{type1ec}`` before
+      loading ``fontenc``.  Thus, use this key with this extra at its
+      start if needed.
+
+   Default: ``'\\usepackage[T1]{fontenc}'``
 
    .. versionchanged:: 1.5
-      Defaults to :code-tex:`r'\\usepackage{fontspec}'` if
-      :confval:`latex_engine` is set to ``'xelatex'``.
+      Defaults to ``'\\usepackage{fontspec}'`` when
+      :confval:`latex_engine` is ``'xelatex'``.
 
    .. versionchanged:: 1.6
-      Defaults to :code-tex:`r'\\usepackage{fontspec}'` if
-      :confval:`latex_engine` is set to ``'lualatex'``.
+      ``'lualatex'`` uses ``fontspec`` per default like ``'xelatex'``.
 
    .. versionchanged:: 2.0
-      ``'lualatex'`` executes additionally
-      :code-tex:`\\defaultfontfeatures[\\rmfamily,\\sffamily]{}` to disable TeX
-      ligatures for ``<<`` and ``>>``.
+      ``'lualatex'`` executes
+      ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` to disable TeX
+      ligatures transforming `<<` and `>>` as escaping working with
+      ``pdflatex/xelatex`` failed with ``lualatex``.
 
    .. versionchanged:: 2.0
-      Extra LaTeX configuration is automatically executed if ``LGR``, ``T2A``,
-      or ``X2`` are detected in this key, in order to support occasional Greek
-      or Cyrillic with ``'pdflatex'``.
-
-   .. versionchanged:: 2.2.1
-      Documents having Greek as main language default to ``'xelatex'`` and
-      should not set the :ref:`fontenc` key, which will load ``fontspec``.
+      Detection of ``LGR``, ``T2A``, ``X2`` to trigger support of
+      occasional Greek or Cyrillic (``'pdflatex'`` only, as this support
+      is provided natively by ``'platex'`` and only requires suitable
+      font with ``'xelatex'/'lualatex'``).
 
    .. versionchanged:: 2.3.0
-      ``'xelatex'`` executes
-      :code-tex:`\\defaultfontfeatures[\\rmfamily,\\sffamily]{}` in order to
-      avoid contractions of ``--`` into en-dash and also transforms of
-      straight quotes into curly quotes (which otherwise would happen even
-      with :confval:`smartquotes` set to ``False``).
-
-``'fontsubstitution'``
-   Ignored if ``'fontenc'`` was not configured to use ``LGR`` or ``X2`` (or
-   ``T2A``).  In case :ref:`fontpkg` key is configured for usage with some
-   TeX fonts known to be available in the ``LGR`` or ``X2`` encodings, set
-   this one to be the empty string.  Else leave to its default.
-
-   Ignored with :confval:`latex_engine` other than ``'pdflatex'``.
-
-   .. versionadded:: 4.0.0
+      ``'xelatex'`` also executes
+      ``\defaultfontfeatures[\rmfamily,\sffamily]{}`` in order to avoid
+      contractions of ``--`` into en-dash or transforms of straight quotes
+      into curly ones in PDF (in non-literal text paragraphs) despite
+      :confval:`smartquotes` being set to ``False``.
 
 ``'textgreek'``
-   For the support of occasional Greek letters.
+   This is needed for ``pdflatex`` to support Unicode input of Greek
+   letters such as φύσις.  Expert users may want to load the ``textalpha``
+   package with its option ``normalize-symbols``.
 
-   It is ignored with ``'platex'``, ``'xelatex'`` or ``'lualatex'`` as
-   :confval:`latex_engine` and defaults to either the empty string or
-   to :code-tex:`r'\\usepackage{textalpha}'` for ``'pdflatex'`` depending on
-   whether the ``'fontenc'`` key was used with ``LGR`` or not.  Only
-   expert LaTeX users may want to customize this key.
+   .. hint::
 
-   It can also be used as ``r'\usepackage{textalpha,alphabeta}'`` to let
-   ``'pdflatex'`` support Greek Unicode input in :rst:dir:`math` context.
-   For example ``:math:`α``` (U+03B1) will render as :math:`\alpha`.
+      Unicode Greek (but no further Unicode symbols) in :rst:dir:`math`
+      can be supported by ``'pdflatex'`` from setting this key to
+      ``r'\usepackage{textalpha,alphabeta}'``.  Then ``:math:`α``` (U+03B1)
+      will render as :math:`\alpha`.  For wider Unicode support in math
+      input, see the discussion of :confval:`latex_engine`.
 
-   Default: :code-tex:`r'\\usepackage{textalpha}'` or ``''`` if ``fontenc`` does not
-   include the ``LGR`` option.
+   With ``'platex'`` (Japanese),  ``'xelatex'`` or ``'lualatex'``, this
+   key is ignored.
+
+   Default: ``'\\usepackage{textalpha}'`` or ``''`` if ``fontenc`` does not
+       include the ``LGR`` option.
 
    .. versionadded:: 2.0
 
 ``'geometry'``
-   "geometry" package inclusion, defaults to
-   :code-tex:`r'\\usepackage{geometry}'` or
-   :code-tex:`r'\\usepackage[dvipdfm]{geometry}'` for Japanese documents.
-   The Sphinx LaTeX style file executes additionally:
+   "geometry" package inclusion, the default definition is:
 
-   .. code-block:: latex
+     ``'\\usepackage{geometry}'``
 
-      \PassOptionsToPackage{hmargin=1in,vmargin=1in,marginpar=0.5in}{geometry}
+   with an additional ``[dvipdfm]`` for Japanese documents.
+   The Sphinx LaTeX style file executes:
+
+     ``\PassOptionsToPackage{hmargin=1in,vmargin=1in,marginpar=0.5in}{geometry}``
 
    which can be customized via corresponding :ref:`'sphinxsetup' options
    <latexsphinxsetup>`.
+
+   Default: ``'\\usepackage{geometry}'`` (or
+       ``'\\usepackage[dvipdfm]{geometry}'`` for Japanese documents)
 
    .. versionadded:: 1.5
 
@@ -473,9 +420,8 @@ Keys that don't need to be overridden unless in special cases are:
 
    .. versionchanged:: 1.5.3
       The location in the LaTeX file has been moved to after
-      :code-tex:`\\usepackage{sphinx}` and :code-tex:`\\sphinxsetup{..}`,
-      hence also after
-      insertion of :ref:`fontpkg` key. This is in order to handle the paper
+      ``\usepackage{sphinx}`` and ``\sphinxsetup{..}``, hence also after
+      insertion of ``'fontpkg'`` key. This is in order to handle the paper
       layout options in a special way for Japanese documents: the text
       width will be set to an integer multiple of the *zenkaku* width, and
       the text height to an integer multiple of the baseline. See the
@@ -483,8 +429,8 @@ Keys that don't need to be overridden unless in special cases are:
 
 ``'hyperref'``
    "hyperref" package inclusion; also loads package "hypcap" and issues
-   :code-tex:`\\urlstyle{same}`. This is done after :file:`sphinx.sty` file
-   is loaded and before executing the contents of ``'preamble'`` key.
+   ``\urlstyle{same}``. This is done after :file:`sphinx.sty` file is
+   loaded and before executing the contents of ``'preamble'`` key.
 
    .. attention::
 
@@ -500,18 +446,18 @@ Keys that don't need to be overridden unless in special cases are:
    .. hint::
 
       If the key value is set to
-      :code-tex:`r'\\newcommand\\sphinxbackoftitlepage{<Extra
-      material>}\\sphinxmaketitle'`, then ``<Extra material>`` will be
+      ``r'\newcommand\sphinxbackoftitlepage{<Extra
+      material>}\sphinxmaketitle'``, then ``<Extra material>`` will be
       typeset on back of title page (``'manual'`` docclass only).
 
-   Default: :code-tex:`r'\\sphinxmaketitle'`
+   Default: ``'\\sphinxmaketitle'``
 
    .. versionchanged:: 1.8.3
-      Original :code-tex:`\\maketitle` from document class is not overwritten,
-      hence is reusable as part of some custom setting for this key.
+      Original ``\maketitle`` from document class is not overwritten,
+      hence is re-usable as part of some custom setting for this key.
 
    .. versionadded:: 1.8.3
-      :code-tex:`\\sphinxbackoftitlepage` optional macro.  It can also be defined
+      ``\sphinxbackoftitlepage`` optional macro.  It can also be defined
       inside ``'preamble'`` key rather than this one.
 
 ``'releasename'``
@@ -522,84 +468,51 @@ Keys that don't need to be overridden unless in special cases are:
    Default: ``'Release'``
 
 ``'tableofcontents'``
-   "tableofcontents" call. The default of
-   :code-tex:`r'\\sphinxtableofcontents'` is a wrapper of unmodified
-   :code-tex:`\\tableofcontents`, which may itself be customized by user
-   loaded packages. Override if you want to generate a different table of
-   contents or put content between the title page and the TOC.
+   "tableofcontents" call. The default of ``'\\sphinxtableofcontents'`` is a
+   wrapper of unmodified ``\tableofcontents``, which may itself be customized
+   by user loaded packages. Override if you want to generate a different table
+   of contents or put content between the title page and the TOC.
 
-   Default: :code-tex:`r'\\sphinxtableofcontents'`
+   Default: ``'\\sphinxtableofcontents'``
 
    .. versionchanged:: 1.5
-      Previously the meaning of :code-tex:`\\tableofcontents` itself was
-      modified by Sphinx. This created an incompatibility with dedicated
-      packages modifying it also such as "tocloft" or "etoc".
+      Previously the meaning of ``\tableofcontents`` itself was modified
+      by Sphinx. This created an incompatibility with dedicated packages
+      modifying it also such as "tocloft" or "etoc".
 
 ``'transition'``
    Commands used to display transitions. Override if you want to display
    transitions differently.
 
-   Default: :code-tex:`'\\n\\n\\\\bigskip\\\\hrule\\\\bigskip\\n\\n'`
+   Default: ``'\n\n\\bigskip\\hrule\\bigskip\n\n'``
 
    .. versionadded:: 1.2
 
    .. versionchanged:: 1.6
-      Remove unneeded ``{}`` formerly located after :code-tex:`\\hrule`.
-
-``'makeindex'``
-   "makeindex" call, the last thing before ``\begin{document}``. With
-   :code-tex:`r'\\usepackage[columns=1]{idxlayout}\\makeindex'` the index will
-   use only one column. You may have to install ``idxlayout`` LaTeX package.
-
-   Default: :code-tex:`r'\\makeindex'`
+      Remove unneeded ``{}`` after ``\\hrule``.
 
 ``'printindex'``
    "printindex" call, the last thing in the file. Override if you want to
-   generate the index differently, append some content after the index, or
-   change the font. As LaTeX uses two-column mode for the index it is often
-   advisable to set this key to
-   :code-tex:`r'\\footnotesize\\raggedright\\printindex'`. Or, to obtain a
-   one-column index, use :code-tex:`r'\\def\\twocolumn[#1]{#1}\\printindex'`
-   (this trick may fail if using a custom document class; then try the
-   ``idxlayout`` approach described in the documentation of the
-   ``'makeindex'`` key).
+   generate the index differently or append some content after the index. For
+   example ``'\\footnotesize\\raggedright\\printindex'`` is advisable when the
+   index is full of long entries.
 
-   Default: :code-tex:`r'\\printindex'`
-
-.. _fvset:
+   Default: ``'\\printindex'``
 
 ``'fvset'``
-   Customization of ``fancyvrb`` LaTeX package.
+   Customization of ``fancyvrb`` LaTeX package. The default value of
+   ``'\\fvset{fontsize=\\small}'`` is used to adjust for the large character
+   width of the monospace font, used in code-blocks.  You may need to modify
+   this if you use custom fonts.
 
-   The default value is :code-tex:`r'\\fvset{fontsize=auto}'` which means that
-   the font size will adjust correctly if a code-block ends up in a footnote.
-   You may need to modify this when using a custom monospace font, for example
-   set it to :code-tex:`r'\\fvset{fontsize=\\small}'` if it is Courier-like
-   (for Unicode engines, it is recommended to use rather the ``Scale``
-   interface of :code-tex:`\\setmonofont` LaTeX command from ``fontspec``).
-
-   Default: :code-tex:`r'\\fvset{fontsize=auto}'`
+   Default: ``'\\fvset{fontsize=\\small}'``
 
    .. versionadded:: 1.8
 
    .. versionchanged:: 2.0
-      For ``'xelatex'`` and ``'lualatex'`` defaults to
-      :code-tex:`r'\\fvset{fontsize=\\small}'` as this
-      is adapted to the relative widths of the FreeFont family.
-
-   .. versionchanged:: 4.0.0
-      Changed default for ``'pdflatex'``. Previously it was using
-      :code-tex:`r'\\fvset{fontsize=\\small}'`.
-
-   .. versionchanged:: 4.1.0
-      Changed default for Chinese documents to
-      :code-tex:`r'\\fvset{fontsize=\\small,formatcom=\\xeCJKVerbAddon}'`
-
-   .. versionchanged:: 8.1.0
-      Changed default for ``'xelatex'`` and ``'lualatex'`` to be also
-      :code-tex:`r'\\fvset{fontsize=auto}'`.  The rescaling for default
-      monospace font FreeMono is now set via the LaTeX package ``fontspec``
-      interface rather.  See :ref:`fontpkg`.
+      Due to new default font choice for ``'xelatex'`` and ``'lualatex'``
+      (FreeFont), Sphinx does ``\\fvset{fontsize=\\small}`` also with these
+      engines (and not ``\\fvset{fontsize=auto}``).
 
 Keys that are set by other options and therefore should not be overridden are:
 
@@ -608,6 +521,7 @@ Keys that are set by other options and therefore should not be overridden are:
 ``'title'``
 ``'release'``
 ``'author'``
+``'makeindex'``
 
 
 .. _latexsphinxsetup:
@@ -624,64 +538,50 @@ provides a LaTeX-type customization interface::
        'sphinxsetup': 'key1=value1, key2=value2, ...',
    }
 
-LaTeX syntax for boolean keys requires *lowercase* ``true`` or ``false``
-e.g ``'sphinxsetup': "verbatimwrapslines=false"``.  If setting a
-boolean key to ``true``, ``=true`` is optional.
-Spaces around the commas and equal signs are ignored, spaces inside LaTeX
-macros may be significant.
-Do not use ticks/quotes to enclose string or numerical values.
-
-The ``'sphinxsetup'`` defaults to empty.
-If non-empty, it will be passed as argument to the
+It defaults to empty.  If non-empty, it will be passed as argument to the
 ``\sphinxsetup`` macro inside the document preamble, like this::
 
    \usepackage{sphinx}
    \sphinxsetup{key1=value1, key2=value2,...}
 
-It is possible to insert uses of the ``\sphinxsetup`` LaTeX macro directly
-into the body of the document, via the ``raw`` directive:
-
-.. code-block:: latex
-
-   .. raw:: latex
-
-      \begingroup
-      \sphinxsetup{%
-         TitleColor=DarkGoldenrod,
-         ... more comma separated key=value using LaTeX syntax ...
-      }
-
-   All elements here will be under the influence of the raw ``\sphinxsetup``
-   settings.
-
-   .. raw:: latex
-
-      \endgroup
-
-   From here on, the raw ``\sphinxsetup`` has no effect anymore.
-
-This is the technique which has been used to style especially the present part
-of the documentation for the PDF output.  The actually used options will be
-found at top of :file:`doc/latex.rst` at the `development repository`_.
-
-.. _development repository: https://github.com/sphinx-doc/sphinx
-
-The color used in the above example is available from having passed the
-``svgnames`` option to the "xcolor" package::
+The colors used in the above are provided by the ``svgnames`` option of the
+"xcolor" package::
 
    latex_elements = {
        'passoptionstopackages': r'\PassOptionsToPackage{svgnames}{xcolor}',
    }
 
-``bookmarksdepth``
-    Controls the depth of the collapsible bookmarks panel in the PDF.
-    May be either a number (e.g. ``3``) or a LaTeX sectioning name (e.g.
-    ``subsubsection``, i.e. without backslash).
-    For details, refer to the ``hyperref`` LaTeX docs.
+It is possible to insert further uses of the ``\sphinxsetup`` LaTeX macro
+directly into the body of the document, via the help of the :rst:dir:`raw`
+directive. This chapter is styled in the PDF output using the following at the
+start of the chaper::
 
-    Default: ``5``
+  .. raw:: latex
 
-    .. versionadded:: 4.0.0
+     \begingroup
+     \sphinxsetup{%
+           verbatimwithframe=false,
+           VerbatimColor={named}{OldLace},
+           TitleColor={named}{DarkGoldenrod},
+           hintBorderColor={named}{LightCoral},
+           attentionborder=3pt,
+           attentionBorderColor={named}{Crimson},
+           attentionBgColor={named}{FloralWhite},
+           noteborder=2pt,
+           noteBorderColor={named}{Olive},
+           cautionborder=3pt,
+           cautionBorderColor={named}{Cyan},
+           cautionBgColor={named}{LightCyan}}
+
+The below is included at the end of the chapter::
+
+  .. raw:: latex
+
+     \endgroup
+
+LaTeX boolean keys require *lowercase* ``true`` or ``false`` values.
+Spaces around the commas and equal signs are ignored, spaces inside LaTeX
+macros may be significant.
 
 .. _latexsphinxsetuphmargin:
 
@@ -712,20 +612,25 @@ The color used in the above example is available from having passed the
     .. versionadded:: 1.5.3
 
 ``marginpar``
-    The :code-tex:`\\marginparwidth` LaTeX dimension. For Japanese documents,
-    the value is modified to be the closest integer multiple of the *zenkaku*
-    width.
+    The ``\marginparwidth`` LaTeX dimension. For Japanese documents, the value
+    is modified to be the closest integer multiple of the *zenkaku* width.
 
     Default: ``0.5in``
 
     .. versionadded:: 1.5.3
 
-``mathnumsep``
-    This defaults to the string (without quotes!) as set by
-    :confval:`math_numsep` (which itself defaults to ``'.'``).  Use it if
-    a different setting is needed for LaTeX output.
+``verbatimwithframe``
+    Boolean to specify if :rst:dir:`code-block`\ s and literal includes are
+    framed. Setting it to ``false`` does not deactivate use of package
+    "framed", because it is still in use for the optional background colour.
 
-    .. versionadded:: 8.1.0
+    Default: ``true``.
+
+``verbatimwrapslines``
+    Boolean to specify if long lines in :rst:dir:`code-block`\ 's contents are
+    wrapped.
+
+    Default: ``true``
 
 ``literalblockcappos``
     Decides the caption position: either ``b`` ("bottom") or ``t`` ("top").
@@ -734,83 +639,9 @@ The color used in the above example is available from having passed the
 
     .. versionadded:: 1.7
 
-``verbatimwithframe``
-    Boolean to specify if :rst:dir:`code-block`\ s and literal includes are
-    framed. Setting it to ``false`` does not deactivate use of package
-    "framed", because it is still in use for the optional background color.
-
-    Default: ``true``.
-
-``verbatimwrapslines``
-    Boolean to specify if long lines in :rst:dir:`code-block`\ 's contents are
-    wrapped.
-
-    If ``true``, line breaks may happen at spaces (the last space before the
-    line break will be rendered using a special symbol), and at ASCII
-    punctuation characters (i.e. not at letters or digits). Whenever a long
-    string has no break points, it is moved to next line. If its length is
-    longer than the line width it will overflow.
-
-    Default: ``true``
-
-.. _latexsphinxsetupforcewraps:
-
-``verbatimforcewraps``
-    Boolean to specify if long lines in :rst:dir:`code-block`\ 's contents
-    should be forcefully wrapped to never overflow due to long strings.
-
-    .. note::
-
-       It is assumed that the Pygments_ LaTeXFormatter has not been used with
-       its ``texcomments`` or similar options which allow additional
-       (arbitrary) LaTeX mark-up.
-
-       Also, in case of :confval:`latex_engine` set to ``'pdflatex'``, only
-       the default LaTeX handling of Unicode code points, i.e. ``utf8`` not
-       ``utf8x`` is allowed.
-
-    .. _Pygments: https://pygments.org/
-
-    Default: ``false``
-
-    .. versionadded:: 3.5.0
-
-``verbatimmaxoverfull``
-    A number. If an unbreakable long string has length larger than the total
-    linewidth plus this number of characters, and if ``verbatimforcewraps``
-    mode is on, the input line will be reset using the forceful algorithm
-    which applies breakpoints at each character.
-
-    Default: ``3``
-
-    .. versionadded:: 3.5.0
-
-``verbatimmaxunderfull``
-    A number. If ``verbatimforcewraps`` mode applies, and if after applying
-    the line wrapping at spaces and punctuation, the first part of the split
-    line is lacking at least that number of characters to fill the available
-    width, then the input line will be reset using the forceful algorithm.
-
-    As the default is set to a high value, the forceful algorithm is triggered
-    only in overfull case, i.e. in presence of a string longer than full
-    linewidth. Set this to ``0`` to force all input lines to be hard wrapped
-    at the current available linewidth::
-
-      latex_elements = {
-          'sphinxsetup': "verbatimforcewraps, verbatimmaxunderfull=0",
-      }
-
-    This can be done locally for a given code-block via the use of raw latex
-    directives to insert suitable ``\sphinxsetup`` (before and after) into the
-    latex file.
-
-    Default: ``100``
-
-    .. versionadded:: 3.5.0
-
 ``verbatimhintsturnover``
     Boolean to specify if code-blocks display "continued on next page" and
-    "continued from previous page" hints in case of page breaks.
+    "continued from previous page" hints in case of pagebreaks.
 
     Default: ``true``
 
@@ -833,7 +664,7 @@ The color used in the above example is available from having passed the
     Default: ``true``
 
     .. versionadded:: 1.5.2
-       set this option value to ``false`` to recover former behavior.
+       set this option value to ``false`` to recover former behaviour.
 
 ``inlineliteralwraps``
     Boolean to specify if line breaks are allowed inside inline literals: but
@@ -845,7 +676,7 @@ The color used in the above example is available from having passed the
     Default: ``true``
 
     .. versionadded:: 1.5
-       set this option value to ``false`` to recover former behavior.
+       set this option value to ``false`` to recover former behaviour.
 
     .. versionchanged:: 2.3.0
        added potential breakpoint at ``\`` characters.
@@ -858,70 +689,46 @@ The color used in the above example is available from having passed the
 
 ``verbatimcontinued``
     A LaTeX macro inserted at start of continuation code lines. Its
-    (complicated...) default typesets a small red hook pointing to the right:
+    (complicated...) default typesets a small red hook pointing to the right::
 
-    .. code-block:: latex
-
-       \makebox[2\fontcharwd\font`\x][r]{\textcolor{red}{\tiny$\hookrightarrow$}}
+      \makebox[2\fontcharwd\font`\x][r]{\textcolor{red}{\tiny$\hookrightarrow$}}
 
     .. versionchanged:: 1.5
        The breaking of long code lines was added at 1.4.2. The default
-       definition of the continuation symbol was changed at 1.5 to accommodate
+       definition of the continuation symbol was changed at 1.5 to accomodate
        various font sizes (e.g. code-blocks can be in footnotes).
 
-.. note::
-
-   Values for color keys must either:
-
-   - obey the syntax of the :code-tex:`\\definecolor` LaTeX command, e.g. something
-     such as ``VerbatimColor={rgb}{0.2,0.3,0.5}`` or ``{RGB}{37,23,255}`` or
-     ``{gray}{0.75}`` or ``{HTML}{808080}`` or
-     ...
-
-   - or obey the syntax of the :code-tex:`\\colorlet` command from package ``xcolor``
-     e.g. ``VerbatimColor=red!10`` or ``red!50!green`` or ``-red!75`` or
-     ``MyPreviouslyDefinedColor`` or... Refer to xcolor_ documentation for
-     this syntax.
-
-   .. _xcolor: https://ctan.org/pkg/xcolor
-
-   .. versionchanged:: 5.3.0
-      Formerly only the :code-tex:`\\definecolor` syntax was accepted.
-
 ``TitleColor``
-    The color for titles (as configured via use of package "titlesec".)
+    The colour for titles (as configured via use of package "titlesec".)
 
     Default: ``{rgb}{0.126,0.263,0.361}``
 
+.. warning::
+
+   Colours set via ``'sphinxsetup'``  must obey the syntax of the
+   argument of the ``color/xcolor`` packages ``\definecolor`` command.
+
 ``InnerLinkColor``
-    A color passed to ``hyperref`` as value of ``linkcolor``  and
+    A colour passed to ``hyperref`` as value of ``linkcolor``  and
     ``citecolor``.
 
     Default: ``{rgb}{0.208,0.374,0.486}``.
 
 ``OuterLinkColor``
-    A color passed to ``hyperref`` as value of ``filecolor``, ``menucolor``,
+    A colour passed to ``hyperref`` as value of ``filecolor``, ``menucolor``,
     and ``urlcolor``.
 
     Default: ``{rgb}{0.216,0.439,0.388}``
 
 ``VerbatimColor``
-    The background color for :rst:dir:`code-block`\ s.
+    The background colour for :rst:dir:`code-block`\ s.
 
-    Default: ``{RGB}{242,242,242}`` (same as ``{gray}{0.95}``).
-
-    .. versionchanged:: 6.0.0
-
-       Formerly, it was ``{rgb}{1,1,1}`` (white).
+    Default: ``{rgb}{1,1,1}`` (white)
 
 ``VerbatimBorderColor``
     The frame color.
 
-    Default: ``{RGB}{32,32,32}``
-
-    .. versionchanged:: 6.0.0
-
-       Formerly it was ``{rgb}{0,0,0}`` (black).
+    Default: ``{rgb}{0,0,0}`` (black)
 
 ``VerbatimHighlightColor``
     The color for highlighted lines.
@@ -930,222 +737,100 @@ The color used in the above example is available from having passed the
 
     .. versionadded:: 1.6.6
 
-.. _tablecolors:
+.. note::
 
-``TableRowColorHeader``
-    Sets the background color for (all) the header rows of tables.
-
-    It will have an effect only if either the :confval:`latex_table_style`
-    contains ``'colorrows'`` or if the table is assigned the ``colorrows``
-    class.  It is ignored for tables with ``nocolorrows`` class.
-
-    As for the other ``'sphinxsetup'`` keys, it can also be set or modified
-    from a :code-tex:`\\sphinxsetup{...}` LaTeX command inserted via the
-    :dudir:`raw` directive, or also from a LaTeX environment associated to a
-    `container class <latexcontainer_>`_ and using such
-    :code-tex:`\\sphinxsetup{...}`.
-
-    Default: ``{gray}{0.86}``
-
-    There is also ``TableMergeColorHeader``.  If used, sets a specific color
-    for merged single-row cells in the header.
-
-    .. versionadded:: 5.3.0
-
-``TableRowColorOdd``
-    Sets the background color for odd rows in tables (the row count starts at
-    ``1`` at the first non-header row).  Has an effect only if the
-    :confval:`latex_table_style` contains ``'colorrows'`` or for specific
-    tables assigned the ``colorrows`` class.
-
-    Default: ``{gray}{0.92}``
-
-    There is also ``TableMergeColorOdd``.
-
-    .. versionadded:: 5.3.0
-
-``TableRowColorEven``
-    Sets the background color for even rows in tables.
-
-    Default ``{gray}{0.98}``
-
-    There is also ``TableMergeColorEven``.
-
-    .. versionadded:: 5.3.0
+   Starting with this colour key, and for all others coming next, the actual
+   names declared to "color" or "xcolor" are prefixed with "sphinx".
 
 ``verbatimsep``
     The separation between code lines and the frame.
 
-    See :ref:`additionalcss` for its alias  ``pre_padding`` and
-    additional keys.
-
-    Default: :code-tex:`\\fboxsep`
+    Default: ``\fboxsep``
 
 ``verbatimborder``
-    The width of the frame around :rst:dir:`code-block`\ s.  See also
-    :ref:`additionalcss` for ``pre_border-width``.
+    The width of the frame around :rst:dir:`code-block`\ s.
 
-    Default: :code-tex:`\\fboxrule`
-
-.. important::
-
-   Since 8.1.0 it is possible to style separately the :dudir:`topic`,
-   contents_, and :dudir:`sidebar` directives, and their defaults differ.
-   See :ref:`additionalcss`.  The next three keys are kept as legacy
-   interface not distinguishing between the three directives.
+    Default: ``\fboxrule``
 
 ``shadowsep``
-    This legacy option sets the padding (same in all directions) simultaneously
-    for the :dudir:`topic`, contents_, and :dudir:`sidebar` directives.
+    The separation between contents and frame for :dudir:`contents` and
+    :dudir:`topic` boxes.
+
+    Default: ``5pt``
 
 ``shadowsize``
-    This legacy option sets the shadow width simultaneously for the
-    :dudir:`topic`, contents_, and :dudir:`sidebar` directives.
+    The width of the lateral "shadow" to the right.
+
+    Default: ``4pt``
 
 ``shadowrule``
-    This legacy option sets the border-width (same on all sides) simultaneously
-    for the :dudir:`topic`, contents_, and :dudir:`sidebar` directives.
+    The width of the frame around :dudir:`topic` boxes.
 
-.. important::
-
-   At 7.4.0 all admonitions (not only danger-type) use the possibilities
-   which were added at 5.1.0 and 6.2.0.  All defaults have changed.
-
-``iconpackage``
-
-    The name of the LaTeX package used for rendering icons in the admonition
-    titles.  Its default is set dynamically to either ``fontawesome7``,
-    ``fontawesome6``,
-    ``fontawesome5``, ``fontawesome``, or ``none``, in decreasing order of
-    priority and depending on whether
-    packages with those names exist in the used LaTeX installation.  The LaTeX
-    code for each admonition icon will use ``\faIcon`` command if with
-    ``fontawesome{5,6,7}`` and
-    ``\faicon`` if with ``fontawesome``.
-    If no "Font Awesome" related package is found (or if the option is set
-    forcefully to ``none``) the icons are silently dropped.  User can set this
-    option to some specific package and must configure then the
-    ``div.note_title-icon`` and similar keys to use then that LaTeX package
-    interface (see the :ref:`additionalcss` section about this).
-
-    .. versionadded:: 7.4.0
+    Default: ``\fboxrule``
 
 |notebdcolors|
-    The color for the admonition border.
+    The colour for the two horizontal rules used by Sphinx in LaTeX for styling
+    a :dudir:`note` type admonition.
 
-    Default: ``{RGB}{134,152,155}``.
-
-    .. versionchanged:: 7.4.0
-
-|notebgcolors|
-    The color for the admonition background.
-
-    Default: ``{RGB}{247,247,247}``.
-
-    .. versionadded:: 6.2.0
-
-    .. versionchanged:: 7.4.0
-
-|notetextcolors|
-    The color for the admonition contents.
-
-    Default: unset (contents text uses ambient text color, a priori black)
-
-    .. versionadded:: 6.2.0
-
-       To be considered experimental until 7.0.0.  These options have aliases
-       ``div.note_TeXcolor`` (etc) described in :ref:`additionalcss`.  Using
-       the latter will let Sphinx switch to a more complex LaTeX code,
-       which supports the customizability described in :ref:`additionalcss`.
-
-|notetexextras|
-    Some extra LaTeX code (such as :code-tex:`\\bfseries`  or
-    :code-tex:`\\footnotesize`) to be executed at start of the contents.
-
-    Default: empty
-
-    .. versionadded:: 6.2.0
-
-       To be considered experimental until 7.0.0.  These options have aliases
-       ``div.note_TeXextras`` (etc) described in :ref:`additionalcss`.
+    Default: ``{rgb}{0,0,0}`` (black)
 
 ``noteborder``, ``hintborder``, ``importantborder``, ``tipborder``
-    The width of the border.   See
-    :ref:`additionalcss` for keys allowing to configure separately each
-    border width.
+    The width of the two horizontal rules.
 
     Default: ``0.5pt``
 
 .. only:: not latex
 
    |warningbdcolors|
-       The color for the admonition border.
+       The colour for the admonition frame.
 
-       Default: ``{RGB}{148,0,0}`` except for ``error`` which uses ``red``.
-
-       .. versionchanged:: 7.4.0
+       Default: ``{rgb}{0,0,0}`` (black)
 
 .. only:: latex
 
    |wgbdcolorslatex|
-       The color for the admonition border.
+       The colour for the admonition frame.
 
-       Default: ``{RGB}{148,0,0}`` except for ``error`` which uses ``red``.
-
-       .. versionchanged:: 7.4.0
+       Default: ``{rgb}{0,0,0}`` (black)
 
 |warningbgcolors|
-    The background color for the admonition background.
+    The background colours for the respective admonitions.
 
-    Default: ``{RGB}{247,247,247}``.
-
-    .. versionchanged:: 7.4.0
+    Default: ``{rgb}{1,1,1}`` (white)
 
 |warningborders|
-    The width of the admonition frame.  See
-    :ref:`additionalcss` for keys allowing to configure separately each
-    border width.
+    The width of the frame.
 
-    Default: ``1pt`` except for ``error`` which uses ``1.25pt``.
-
-    .. versionchanged:: 7.4.0
+    Default: ``1pt``
 
 ``AtStartFootnote``
     LaTeX macros inserted at the start of the footnote text at bottom of page,
     after the footnote number.
 
-    Default: :code-tex:`\\mbox{ }`
+    Default: ``\mbox{ }``
 
 ``BeforeFootnote``
     LaTeX macros inserted before the footnote mark. The default removes
     possible space before it (else, TeX could insert a line break there).
 
-    Default: :code-tex:`\\leavevmode\\unskip`
+    Default: ``\leavevmode\unskip``
 
     .. versionadded:: 1.5
 
 ``HeaderFamily``
-    default :code-tex:`\\sffamily\\bfseries`. Sets the font used by headings.
+    default ``\sffamily\bfseries``. Sets the font used by headings.
 
 
 .. |notebdcolors| replace:: ``noteBorderColor``, ``hintBorderColor``,
                             ``importantBorderColor``, ``tipBorderColor``
 
-.. |notebgcolors| replace:: ``noteBgColor``, ``hintBgColor``,
-                            ``importantBgColor``, ``tipBgColor``
-
-.. |notetextcolors| replace:: ``noteTextColor``, ``hintTextColor``,
-                              ``importantTextColor``, ``tipTextColor``
-
-.. |notetexextras| replace:: ``noteTeXextras``, ``hintTeXextras``,
-                             ``importantTeXextras``, ``tipTeXextras``
-
 .. |warningbdcolors| replace:: ``warningBorderColor``, ``cautionBorderColor``,
                                ``attentionBorderColor``, ``dangerBorderColor``,
                                ``errorBorderColor``
 
-.. |wgbdcolorslatex| replace:: ``warningBorderColor``, and
-                               ``(caution|attention|danger|error)BorderColor``
+.. |wgbdcolorslatex| replace:: ``warningBorderColor``, ``cautionBorderColor``,
+                               ``attentionB..C..``, ``dangerB..C..``,
+                               ``errorB..C..``
 
 .. else latex goes into right margin, as it does not hyphenate the names
 
@@ -1157,386 +842,13 @@ The color used in the above example is available from having passed the
                               ``attentionborder``, ``dangerborder``,
                               ``errorborder``
 
-.. _additionalcss:
-
-Additional  CSS-like ``'sphinxsetup'`` keys
--------------------------------------------
-
-.. versionadded:: 5.1.0
-
-   For :rst:dir:`code-block`, :dudir:`topic` and contents_ directive,
-   and strong-type admonitions (:dudir:`warning`, :dudir:`error`, ...).
-
-.. versionadded:: 6.2.0
-
-   Also the :dudir:`note`, :dudir:`hint`, :dudir:`important` and :dudir:`tip`
-   admonitions can be styled this way.  Using for them *any* of the listed
-   options will trigger usage of a more complex LaTeX code than the one used
-   per default (``sphinxheavybox`` vs ``sphinxlightbox``).  Setting the new
-   ``noteBgColor`` (or ``hintBgColor``, ...) also triggers usage of
-   ``sphinxheavybox`` for :dudir:`note` (or :dudir:`hint`, ...).
-
-.. versionadded:: 7.4.0
-
-   For *all* admonition types, the default configuration does set a background
-   color (hence the richer ``sphinxheavybox`` is always used).
-
-.. important::
-
-   Further, all admonition titles are by default styled using a colored row
-   and an icon, which are modeled on the current rendering of Sphinx own
-   docs at https://www.sphinx-doc.org.  CSS-named alike keys are added to
-   set the foreground and background colors for the title as well as the
-   LaTeX code for the icon.
-
-.. versionadded:: 7.4.0
-   Customizability of the :rst:dir:`seealso` and
-   :rst:dir:`todo` directives.
-
-.. versionadded:: 8.1.0
-   Separate customizability and new defaults for the
-   :dudir:`topic`, contents_, and :dudir:`sidebar` directives.
-
-Perhaps in future these 5.1.0 (and 6.2.0) novel settings will be optionally
-imported from some genuine CSS external file, but currently they have to be used
-via the ``'sphinxsetup'`` interface (or the :code-tex:`\\sphinxsetup` LaTeX command
-inserted via the :dudir:`raw` directive) and the CSS syntax is only imitated.
-
-.. important:: Low-level LaTeX errors causing a build failure can happen if
-   the input syntax is not respected.
-
-   * In particular colors must be input as for the other color related options
-     previously described, i.e. either in the :code-tex:`\\definecolor` syntax
-     or via the :code-tex:`\\colorlet` syntax::
-
-       ...<other options>
-       div.warning_border-TeXcolor={rgb}{1,0,0},% \definecolor syntax
-       div.error_background-TeXcolor=red!10,%     \colorlet syntax
-       ...<other options>
-
-   * A colon in place of the equal sign will break LaTeX.
-
-   * ``...border-width`` or ``...padding`` expect a *single* dimension: they can not
-     be used so far with space separated dimensions.
-
-   * ``...top-right-radius`` et al. values may be either a single or *two* space
-     separated dimensions.
-
-   * Dimension specifications must use TeX units such as ``pt`` or ``cm`` or
-     ``in``.  The ``px`` unit is recognized by ``pdflatex`` and ``lualatex``
-     but not by ``xelatex`` or ``platex``.
-
-   * It is allowed for such specifications to be so-called "dimensional
-     expressions", e.g. :code-tex:`\\fboxsep+2pt` or
-     :code-tex:`0.5\\baselineskip` are valid inputs.  The expressions will be
-     evaluated only at the typesetting time.  Be careful though if using as in
-     these examples TeX control sequences to double the backslash or to employ
-     a raw Python string for the value of the :ref:`'sphinxsetup'
-     <latexsphinxsetup>` key.
-
-   * As a rule, avoid inserting unneeded spaces in the key values: especially
-     for the radii an input such ``2 pt 3pt`` will break LaTeX.  Beware also
-     that :code-tex:`\\fboxsep \\fboxsep` will not be seen as space separated
-     in LaTeX.  You must use something such as ``{\fboxsep} \fboxsep``.  Or
-     use directly ``3pt 3pt`` which is a priori equivalent and simpler.
-
-The options are all named in a similar pattern which depends on a ``prefix``,
-which is then followed by an underscore, then the property name.
-
-.. csv-table::
-   :header: Directive, Option prefix, LaTeX environment
-
-   :rst:dir:`code-block`, ``pre``, ``sphinxVerbatim``
-   :rst:dir:`literalinclude`, ``pre``, ``sphinxVerbatim``
-   :dudir:`topic`, ``div.topic``, ``sphinxtopic``
-   contents_, ``div.contents``, ``sphinxcontents``
-   :dudir:`sidebar`, ``div.sidebar``, ``sphinxsidebar``
-   :dudir:`note`, ``div.note``, ``sphinxnote``
-   :dudir:`warning`, ``div.warning``, ``sphinxwarning``
-   further admonition types ``<type>``, ``div.<type>``,  ``sphinx<type>``
-   :rst:dir:`seealso`, ``div.seealso``, ``sphinxseealso``
-   :rst:dir:`todo`, ``div.todo``, ``sphinxtodo``
-
-Here are now these options as well as their common defaults.
-Replace below ``<prefix>`` by the actual prefix as explained above.  Don't
-forget the underscore separating the prefix from the property names.
-
-- | ``<prefix>_border-top-width``,
-  | ``<prefix>_border-right-width``,
-  | ``<prefix>_border-bottom-width``,
-  | ``<prefix>_border-left-width``,
-  | ``<prefix>_border-width``.  The latter can (currently) be only a *single*
-    dimension which then sets all four others.
-
-  The default is that all those dimensions are equal.  They are set to:
-
-  * ``0.4pt`` for :rst:dir:`code-block`,
-  * ``0.5pt`` for :dudir:`topic` and contents_ directive,
-  * ``1pt`` for :dudir:`sidebar` directive,
-  * ``0.5pt`` for :dudir:`note` and other "light" admonitions,
-  * ``0.5pt`` for :rst:dir:`seealso` and :rst:dir:`todo` directives,
-  * ``1pt`` for  :dudir:`warning` and other "strong" admonitions except
-    :dudir:`error` which uses ``1.25pt``.
-
-  .. versionchanged:: 7.4.0
-     Changed defaults for :dudir:`topic` and :dudir:`error`.
-
-  .. versionchanged:: 8.1.0
-     Distinct from :dudir:`topic` defaults for :dudir:`sidebar`.
-
-- ``<prefix>_box-decoration-break`` can be set to either ``clone`` or
-  ``slice`` and configures the behavior at page breaks.
-  It defaults to ``slice`` for :rst:dir:`code-block` (i.e. for ``<prefix>=pre``)
-  since 6.0.0.  For other directives the default is ``clone``.
-- | ``<prefix>_padding-top``,
-  | ``<prefix>_padding-right``,
-  | ``<prefix>_padding-bottom``,
-  | ``<prefix>_padding-left``,
-  | ``<prefix>_padding``.  The latter can (currently) be only a *single*
-    dimension which then sets all four others.
-
-  The defaults:
-
-  * all four ``3pt`` for :rst:dir:`code-block`,
-  * ``6pt``, ``7pt``, ``6pt``, ``7pt`` for :dudir:`topic`,
-  * ``10pt``, ``7pt``, ``12pt``, ``7pt`` for contents_,
-  * ``6pt``, ``5.5pt``, ``6pt``, ``5.5pt`` for :dudir:`sidebar`,
-  * ``6pt``, ``7pt``, ``6pt``, ``7pt`` for all "light" admonitions as well
-    as the :rst:dir:`seealso` and :rst:dir:`todo` directives.
-  * ``6pt``, ``6.5pt``, ``6pt``, ``6.5pt`` for the strong admonition types
-    except :dudir:`error` which uses horizontal padding of ``6.25pt``.
-
-  .. versionchanged:: 7.4.0
-
-     All defaults were changed, except for :rst:dir:`code-block`.  Admonitions
-     are set-up so that left (or right) padding plus left (or right)
-     border-width add up always to ``7.5pt``, so contents align well
-     vertically across admonition types on same page in PDF.  This is only a
-     property of defaults, not a constraint on possible user choices.
-
-  .. versionchanged:: 8.1.0
-     Separate defaults for :dudir:`topic`, contents_, and :dudir:`sidebar`.
-
-- | ``<prefix>_border-top-left-radius``,
-  | ``<prefix>_border-top-right-radius``,
-  | ``<prefix>_border-bottom-right-radius``,
-  | ``<prefix>_border-bottom-left-radius``,
-  | ``<prefix>_border-radius``.  This last key sets the first four to
-    its assigned value.  Each key value can be either a single, or *two*,
-    dimensions which are then space separated.
-
-  The defaults:
-
-  * ``3pt`` for :rst:dir:`code-block` (since 6.0.0) and all corners,
-  * ``8pt`` for all corners of :dudir:`topic`,
-  * ``12pt`` for the bottom right corner of contents_, others use ``0pt``,
-  * ``12pt`` for the top-left and bottom-right corners for :dudir:`sidebar`,
-    ``0pt`` for top-right and bottom-left.
-  * all radii set to ``5pt`` for :dudir:`note`, :dudir:`hint` and
-    :dudir:`tip`,
-  * ``0pt``, i.e. straight corners for all other directives.
-
-  .. versionchanged:: 7.4.0
-     :dudir:`topic` and :dudir:`note`\ -like
-     admonitions acquire (at least one) rounded corners.
-
-  .. versionchanged:: 8.1.0
-     Separate defaults for :dudir:`topic`, contents_, and :dudir:`sidebar`.
-
-  See a remark above about traps with spaces in LaTeX.
-- ``<prefix>_box-shadow`` is special in so far as it may be:
-
-  * the ``none`` keyword,
-  * or a single dimension (giving both x-offset and y-offset),
-  * or two dimensions (separated by a space),
-  * or two dimensions followed by the keyword ``inset``.
-
-  The x-offset and y-offset may be negative.  A negative x-offset means
-  that the shadow is on the left.  The shadow extends into the page margin,
-  whether the offset is positive or negative.
-
-  The default is ``none`` *except* for the  contents_ directive which uses
-  ``4pt 4pt``.
-
-  .. versionchanged:: 8.1.0
-     No shadow per default for :dudir:`topic` and :dudir:`sidebar`.
-
-- | ``<prefix>_border-TeXcolor``,
-  | ``<prefix>_background-TeXcolor``,
-  | ``<prefix>_box-shadow-TeXcolor``,
-  | ``<prefix>_TeXcolor``.
-    These are colors.
-
-  Since 6.0.0 the border and background colors of :rst:dir:`code-block`,
-  default respectively to ``{RGB}{32,32,32}`` (i.e. ``{HTML}{202020}``), and
-  ``{RGB}{242,242,242}`` (i.e. ``{gray}{0.95}`` or ``{HTML}{F2F2F2}``).
-
-  At 7.4.0 other directives acquire non-black/white default border and
-  background colors.  Here they are using ``xcolor`` hexadecimal notation
-  (which requires always 6 hexadecimal digits):
-
-  - ``{HTML}{F7F7F7}`` serves as background color to all.
-  - ``{HTML}{86989B}`` is border color of light admonitions (inclusive of
-    :rst:dir:`seealso` and :rst:dir:`todo`) as well as of :dudir:`topic`,
-    contents_ and :dudir:`sidebar` directives.
-  - ``{HTML}{940000}`` is border color of :dudir:`warning`-type admonitions,
-    except :dudir:`error` which uses ``{HTML}{B40000}``.
-
-  The only directives displaying a shadow per default are contents_ and
-  :dudir:`sidebar`.  The shadow-color for the former is ``{HTML}{6C6C6C}``
-  and for the latter ``{HTML}{9EACAF}``.
-
-  The ``<prefix>_TeXcolor`` stands for the CSS property "color", i.e. it
-  influences the text color of the contents.  As for the three other options,
-  the naming ``TeXcolor`` is to stress that the input syntax is the TeX one
-  for colors not an HTML/CSS one.  If package ``xcolor`` is available in the
-  LaTeX installation, one can use directly named colors as key values.
-  Consider passing options such as ``dvipsnames``, ``svgnames`` or ``x11names``
-  to ``xcolor`` via ``'passoptionstopackages'`` key of :confval:`latex_elements`.
-
-  If ``<prefix>_TeXcolor`` is set, a :code-tex:`\\color` command is inserted at
-  start of the directive contents; for admonitions, this happens after the
-  heading which reproduces the admonition type.
-
-- ``<prefix>_TeXextras``: if set, its value must be some LaTeX command or
-  commands, for example :code-tex:`\\itshape`.  These commands will be
-  inserted at the start of the contents; for admonitions, this happens after
-  the heading which reproduces the admonition type.
-
-The next keys, for admonitions, :dudir:`topic`, contents_, and
-:dudir:`sidebar`, were all three added at 7.4.0 (and 8.1.0 for the latter three).
-
-- ``div.<type>_title-background-TeXcolor``: the background color for the title.
-
-  .. important::
-
-     The colored title-row is produced as a result of the Sphinx default
-     definitions for the various :code-tex:`\\sphinxstyle<type>title`
-     commands, which employ the :code-tex:`\\sphinxdotitlerow` LaTeX command.
-     See :ref:`latex-macros`.
-
-- ``div.<type>_title-foreground-TeXcolor``: the color to be used for the icon
-  (it applies only to the icon, not to the title of the admonition).
-
-- ``div.<type>_title-icon``: the LaTeX code responsible for producing the
-  icon for the given ``<admonition type>``.
-  For example the default for :dudir:`note` is
-  ``div.note_title-icon=\faIcon{info-circle}`` with ``fontawesome5``, but
-  ``div.note_title-icon=\faIcon{circle-info}`` with ``fontawesome6``
-  and ``fontawesome7``.
-  If you want to modify the icons used by Sphinx, employ in these keys
-  the ``\faIcon`` LaTeX command if one of ``fontawesome5``, ``6`` or ``7`` is
-  on your LaTeX installation.
-  If your system only provides the
-  ``fontawesome`` package use its command ``\faicon`` (not ``\faIcon``)
-  in order to modify the choice of icons.  The ``iconpackage`` key of
-  ``'sphinxsetup'`` can be used to force usage of one among
-  ``fontawesome{,5,6,7}`` or be the name of some other icon-providing package.
-  In that latter case you must configure the ``div.<type>_title-icon`` keys
-  to use the LaTeX commands appropriate to that custom icon package.
-
-.. note::
-
-   - All directives support ``box-decoration-break`` to be set to ``slice``.
-
-     .. versionchanged:: 6.2.0
-
-        Formerly, only :rst:dir:`code-block` did.  The default remains
-        ``clone`` for all other directives, but this will probably change at
-        7.0.0.
-
-   - The corners of rounded boxes may be elliptical.
-
-     .. versionchanged:: 6.2.0
-
-        Formerly, only circular rounded corners were supported and a rounded
-        corner forced the whole frame to use the same constant width from
-        ``<prefix>_border-width``.
-
-   - Inset shadows are incompatible with rounded corners.  In case
-     both are specified the inset shadow will simply be ignored.
-
-     .. versionchanged:: 6.2.0
-
-        Formerly it was to the contrary the rounded corners which were ignored
-        in case an inset shadow was specified.
-
-   - ``<prefix>_TeXcolor`` and ``<prefix>_TeXextras`` are new with 6.2.0.
-
-     Usefulness is doubtful in the case of :rst:dir:`code-block`:
-
-     - ``pre_TeXcolor`` will influence only the few non-Pygments highlighted
-       tokens; it does color the line numbers, but if one wants to color
-       *only* them one has to go through the ``fancyvrb`` interface.
-
-     - ``pre_TeXextras=\footnotesize`` (as an example) is equivalent to setting
-       :ref:`fvset` key value to :code-tex:`r'\\fvset{fontsize=\\footnotesize}'`.
-
-     Consider these options experimental and that some implementation details
-     may change.  For example if the ``pre_TeXextras`` LaTeX commands were put
-     by Sphinx in another location it could override the :ref:`fvset` effect,
-     perhaps this is what will be done in a future release.
-
-   - Rounded boxes are done using the pict2e_ interface to some basic PDF
-     graphics operations.  If this LaTeX package can not be found the build
-     will proceed and render all boxes with straight corners.
-
-   - Elliptic corners use the ellipse_ LaTeX package which extends pict2e_.
-     If this LaTeX package can not be found rounded corners will be circular
-     arcs (or straight if pict2e_ is not available).
-
-.. _pict2e: https://ctan.org/pkg/pict2e
-.. _ellipse: https://ctan.org/pkg/ellipse
-
-
-The following legacy behavior applies:
-
-- For :rst:dir:`code-block` or :rst:dir:`literalinclude`, padding and
-  border-width and shadow (if any) will go into the margin; the code
-  lines remain at the same place independently of the values of the padding
-  and border-width, except for being shifted vertically of course to not
-  overwrite other text due to the width of the border or external shadow.
-
-- For the other directives, shadows extend horizontally into the page margins,
-  but the border and the extra padding are kept within the text area.
-
-- :rst:dir:`code-block` and :rst:dir:`literalinclude` use the same LaTeX
-  environment and commands and are not separately customizable.
-
 
 LaTeX macros and environments
 -----------------------------
 
-The "LaTeX package" file :file:`sphinx.sty` loads various components
-providing support macros (aka commands), and environments, which are used in
-the mark-up produced on output from the ``latex`` builder, before conversion
-to ``pdf`` via the LaTeX toolchain.  Also the "LaTeX class" files
-:file:`sphinxhowto.cls` and :file:`sphinxmanual.cls` define or customize some
-environments.  All of these files can be found in the latex build repertory.
-
-Some of these provide facilities not available from pre-existing LaTeX
-packages and work around LaTeX limitations with lists, table cells, verbatim
-rendering, footnotes, etc...
-
-Others simply define macros with public names to make overwriting their
-defaults easy via user-added contents to the preamble.  We will survey most of
-those public names here, but defaults have to be looked at in their respective
-definition files.
-
-.. hint::
-
-   Sphinx LaTeX support code is split across multiple smaller-sized files.
-   Rather than adding code to the preamble via
-   `latex_elements <latex_elements_confval_>`_\ [``'preamble'``] it is
-   also possible to replace entirely one of the component files of Sphinx
-   LaTeX code with a custom version, simply by including a modified copy in
-   the project source and adding the filename to the
-   :confval:`latex_additional_files` list.  Check the LaTeX build repertory
-   for the filenames and contents.
-
-.. versionchanged:: 4.0.0
-   split of :file:`sphinx.sty` into multiple smaller units, to facilitate
-   customization of many aspects simultaneously.
+Here are some macros from the package file :file:`sphinx.sty` and class files
+:file:`sphinxhowto.cls`, :file:`sphinxmanual.cls`, which have public names
+thus allowing redefinitions. Check the respective files for the defaults.
 
 .. _latex-macros:
 
@@ -1545,291 +857,97 @@ Macros
 
 - Text styling commands:
 
-  .. csv-table::
-     :header: Name, ``maps argument #1 to:``
-     :align: left
-     :class: longtable
-     :delim: ;
-
-     ``\sphinxstrong``;         ``\textbf{#1}``
-     ``\sphinxcode``;           ``\texttt{#1}``
-     ``\sphinxbfcode``;         ``\textbf{\sphinxcode{#1}}``
-     ``\sphinxemail``;          ``\textsf{#1}``
-     ``\sphinxtablecontinued``; ``\textsf{#1}``
-     ``\sphinxtitleref``;       ``\emph{#1}``
-     ``\sphinxmenuselection``;  ``\emph{#1}``
-     ``\sphinxguilabel``;       ``\emph{#1}``
-     ``\sphinxkeyboard``;       ``\sphinxcode{#1}``
-     ``\sphinxaccelerator``;    ``\underline{#1}``
-     ``\sphinxcrossref``;       ``\emph{#1}``
-     ``\sphinxtermref``;        ``\emph{#1}``
-     ``\sphinxsamedocref``;     ``\emph{#1}``
-     ``\sphinxparam``;          ``\emph{#1}``
-     ``\sphinxtypeparam``;      ``\emph{#1}``
-     ``\sphinxoptional``; ``[#1]`` with larger brackets, see source
+  - ``\sphinxstrong``,
+  - ``\sphinxbfcode``,
+  - ``\sphinxemail``,
+  - ``\sphinxtablecontinued``,
+  - ``\sphinxtitleref``,
+  - ``\sphinxmenuselection``,
+  - ``\sphinxaccelerator``,
+  - ``\sphinxcrossref``,
+  - ``\sphinxtermref``,
+  - ``\sphinxoptional``.
 
   .. versionadded:: 1.4.5
      Use of ``\sphinx`` prefixed macro names to limit possibilities of conflict
      with LaTeX packages.
 
-  .. versionadded:: 1.8
-     :code-tex:`\\sphinxguilabel`
-
-  .. versionadded:: 3.0
-     :code-tex:`\\sphinxkeyboard`
-
-  .. versionadded:: 6.2.0
-     :code-tex:`\\sphinxparam`, :code-tex:`\\sphinxsamedocref`
-
-  .. versionadded:: 7.1.0
-     :code-tex:`\\sphinxparamcomma` which defaults to a comma followed by a
-     space and :code-tex:`\\sphinxparamcommaoneperline`.  It is sed for
-     one-parameter-per-line signatures (see
-     :confval:`maximum_signature_line_length`) and defaults to
-     :code-tex:`\\texttt{,}`.
-
-     Signatures of Python functions are rendered as
-     ``name<space>(parameters)`` or ``name<space>[type
-     parameters]<space>(parameters)`` (see :pep:`695`) where the length of
-     ``<space>`` is set to ``0pt`` by default.  This can be changed via
-     :code-tex:`\\setlength{\\sphinxsignaturelistskip}{1ex}` for instance.
-
 - More text styling:
 
-  .. csv-table::
-     :header: Name, ``maps argument #1 to:``
-     :align: left
-     :class: longtable
-     :delim: ;
-
-     ``\sphinxstyleindexentry``;       ``\texttt{#1}``
-     ``\sphinxstyleindexextra``;       ``(\emph{#1})`` (with a space upfront)
-     ``\sphinxstyleindexpageref``;     ``, \pageref{#1}``
-     ``\sphinxstyleindexpagemain``;    ``\textbf{#1}``
-     ``\sphinxstyleindexlettergroup``; ``{\Large\sffamily#1}\nopagebreak\vspace{1mm}``
-     ``\sphinxstyleindexlettergroupDefault``; check source, too long for here
-     ``\sphinxstyletopictitle``;       ``\textbf{#1}\par\medskip``
-     ``\sphinxstylesidebartitle``;     ``\textbf{#1}\par\medskip``
-     ``\sphinxstyleothertitle``;       ``\textbf{#1}``
-     ``\sphinxstylesidebarsubtitle``;  ``~\\\textbf{#1} \smallskip``
-     ``\sphinxstyletheadfamily``;      ``\sffamily`` (*this one has no argument*)
-     ``\sphinxstyleemphasis``;         ``\emph{#1}``
-     ``\sphinxstyleliteralemphasis``;  ``\emph{\sphinxcode{#1}}``
-     ``\sphinxstylestrong``;           ``\textbf{#1}``
-     ``\sphinxstyleliteralstrong``;    ``\sphinxbfcode{#1}``
-     ``\sphinxstyleabbreviation``;     ``\textsc{#1}``
-     ``\sphinxstyleliteralintitle``;   ``\sphinxcode{#1}``
-     ``\sphinxstylecodecontinued``;    ``{\footnotesize(#1)}}``
-     ``\sphinxstylecodecontinues``;    ``{\footnotesize(#1)}}``
-     ``\sphinxstylenotetitle``;        ``\sphinxdotitlerow{note}{#1}``
-     ``\sphinxstylehinttitle``;        ``\sphinxdotitlerow{hint}{#1}``
-     ``\sphinxstyleimportanttitle``;   ``\sphinxdotitlerow{important}{#1}``
-     ``\sphinxstyletiptitle``;         ``\sphinxdotitlerow{tip}{#1}``
-     ``\sphinxstylewarningtitle``;     ``\sphinxdotitlerow{warning}{#1}``
-     ``\sphinxstylecautiontitle``;     ``\sphinxdotitlerow{caution}{#1}``
-     ``\sphinxstyleattentiontitle``;   ``\sphinxdotitlerow{attention}{#1}``
-     ``\sphinxstyledangertitle``;      ``\sphinxdotitlerow{danger}{#1}``
-     ``\sphinxstyleerrortitle``;       ``\sphinxdotitlerow{error}{#1}``
-     ``\sphinxstyleseealsotitle``;     ``\sphinxdotitlerow{seealso}{#1}``
-     ``\sphinxstyletodotitle``;        ``\sphinxdotitlerow{todo}{#1}``
-     ``\sphinxstyletopictitle``;       ``\sphinxdotitlerow{topic}{#1}``
-     ``\sphinxstylecontentstitle``;    ``\sphinxdotitlerow{contents}{#1}``
-     ``\sphinxstylesidebartitle``;     ``\sphinxdotitlerow{sidebar}{#1}``
-
-  .. note::
-
-     To let this table fit on the page width in PDF output we have lied a bit.
-     For instance, the actual definition of :code-tex:`\\sphinxstylenotetitle` is:
-
-     .. code-block:: latex
-
-        \newcommand\sphinxstylenotetitle[1]%
-        {\sphinxdotitlerow{note}{\sphinxremovefinalcolon{#1}}}
-
-     The same remark applies to all other similar commands associated with
-     admonitions.  The :dudir:`topic`, contents_, and :dudir:`sidebar` do not
-     use :code-tex:`\\sphinxremovefinalcolon` as they don't need it.
+  - ``\sphinxstyleindexentry``,
+  - ``\sphinxstyleindexextra``,
+  - ``\sphinxstyleindexpageref``,
+  - ``\sphinxstyletopictitle``,
+  - ``\sphinxstylesidebartitle``,
+  - ``\sphinxstyleothertitle``,
+  - ``\sphinxstylesidebarsubtitle``,
+  - ``\sphinxstyletheadfamily``,
+  - ``\sphinxstyleemphasis``,
+  - ``\sphinxstyleliteralemphasis``,
+  - ``\sphinxstylestrong``,
+  - ``\sphinxstyleliteralstrong``,
+  - ``\sphinxstyleabbreviation``,
+  - ``\sphinxstyleliteralintitle``,
+  - ``\sphinxstylecodecontinued``,
+  - ``\sphinxstylecodecontinues``.
 
   .. versionadded:: 1.5
-     These macros were formerly hard-coded as non customizable :code-tex:`\\texttt`,
-     :code-tex:`\\emph`, etc...
+     These macros were formerly hard-coded as non customizable ``\texttt``,
+     ``\emph``, etc...
 
   .. versionadded:: 1.6
-     :code-tex:`\\sphinxstyletheadfamily` which defaults to
-     :code-tex:`\\sffamily` and allows
+     ``\sphinxstyletheadfamily`` which defaults to ``\sffamily`` and allows
      multiple paragraphs in header cells of tables.
 
   .. versionadded:: 1.6.3
-     :code-tex:`\\sphinxstylecodecontinued` and
-     :code-tex:`\\sphinxstylecodecontinues`.
+     ``\sphinxstylecodecontinued`` and ``\sphinxstylecodecontinues``.
 
-  .. versionadded:: 1.8
-     :code-tex:`\\sphinxstyleindexlettergroup`,
-     :code-tex:`\\sphinxstyleindexlettergroupDefault`.
+  .. versionadded:: 3.0
+     ``\sphinxkeyboard``
 
-  .. versionadded:: 6.2.0
-     :code-tex:`\\sphinxstylenotetitle` et al.  The ``#1`` is the localized
-     name of the directive, with a final colon.  Wrap it as
-     :code-tex:`\\sphinxremovefinalcolon{#1}` if this final colon is to be
-     removed.
-
-  .. versionadded:: 7.4.0
-     Added the :code-tex:`\\sphinxdotitlerowwithicon` LaTeX command.
-
-  .. versionchanged:: 8.1.0
-     :code-tex:`\\sphinxdotitlerowwithicon` now detects automatically if an icon is
-     associated or not with the rendered element used as first argument.
-
-  .. versionadded:: 8.1.0 Make :code-tex:`\\sphinxdotitlerow` an alias to
-     :code-tex:`\\sphinxdotitlerowwithicon`.
-
-  .. versionadded:: 8.1.0
-     Titles of :dudir:`topic`, contents_, and :dudir:`sidebar` directives are
-     also styled using :code-tex:`\\sphinxdotitlerow` (they have no default icons
-     associated with them).
-
-- :code-tex:`\\sphinxtableofcontents`: A wrapper (defined differently in
+- ``\sphinxtableofcontents``: A wrapper (defined differently in
   :file:`sphinxhowto.cls` and in :file:`sphinxmanual.cls`) of standard
-  :code-tex:`\\tableofcontents`.  The macro
-  :code-tex:`\\sphinxtableofcontentshook` is executed during its expansion right
-  before :code-tex:`\\tableofcontents` itself.
+  ``\tableofcontents``.  The macro ``\sphinxtableofcontentshook`` is executed
+  during its expansion right before ``\tableofcontents`` itself.
 
   .. versionchanged:: 1.5
-     Formerly, the meaning of :code-tex:`\\tableofcontents` was modified by Sphinx.
+     Formerly, the meaning of ``\tableofcontents`` was modified by Sphinx.
 
   .. versionchanged:: 2.0
-     Hard-coded redefinitions of :code-tex:`\\l@section` and
-     :code-tex:`\\l@subsection` formerly done during loading of ``'manual'``
-     docclass are now executed later via
-     :code-tex:`\\sphinxtableofcontentshook`.  This macro is also executed by
-     the ``'howto'`` docclass, but defaults to empty with it.
+     Hard-coded redefinitions of ``\l@section`` and ``\l@subsection`` formerly
+     done during loading of ``'manual'`` docclass are now executed later via
+     ``\sphinxtableofcontentshook``.  This macro is also executed by the
+     ``'howto'`` docclass, but defaults to empty with it.
 
-  .. hint::
-
-     If adding to preamble the loading of ``tocloft`` package, also add to
-     preamble :code-tex:`\\renewcommand\\sphinxtableofcontentshook{}` else it
-     will reset :code-tex:`\\l@section` and :code-tex:`\\l@subsection`
-     cancelling ``tocloft`` customization.
-
-- :code-tex:`\\sphinxmaketitle`: Used as the default setting of the ``'maketitle'``
+- ``\sphinxmaketitle``: Used as the default setting of the ``'maketitle'``
   :confval:`latex_elements` key.
   Defined in the class files :file:`sphinxmanual.cls` and
   :file:`sphinxhowto.cls`.
 
   .. versionchanged:: 1.8.3
-     Formerly, :code-tex:`\\maketitle` from LaTeX document class was modified by
+     Formerly, ``\maketitle`` from LaTeX document class was modified by
      Sphinx.
 
-- :code-tex:`\\sphinxbackoftitlepage`: For ``'manual'`` docclass, and if it is
-  defined, it gets executed at end of :code-tex:`\\sphinxmaketitle`, before
-  the final :code-tex:`\\clearpage`.  Use either the ``'maketitle'`` key or
-  the ``'preamble'`` key of :confval:`latex_elements` to add a custom
-  definition of :code-tex:`\\sphinxbackoftitlepage`.
+- ``\sphinxbackoftitlepage``: For ``'manual'`` docclass, and if it is
+  defined, it gets executed at end of ``\sphinxmaketitle``, before the final
+  ``\clearpage``.  Use either the ``'maketitle'`` key or the ``'preamble'`` key
+  of :confval:`latex_elements` to add a custom definition of
+  ``\sphinxbackoftitlepage``.
 
   .. versionadded:: 1.8.3
 
-- :code-tex:`\\sphinxcite`: A wrapper of standard :code-tex:`\\cite` for
-  citation references.
-
-
-.. _sphinxbox:
-
-The :code-tex:`\\sphinxbox` command
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. versionadded:: 6.2.0
-
-The :code-tex:`\\sphinxbox[key=value,...]{inline text}` command can be used to "box"
-inline text elements with all the customizability which has been described in
-:ref:`additionalcss`.  It is a LaTeX command with one optional argument, which
-is a comma-separated list of key=value pairs, as for :ref:`latexsphinxsetup`.
-Here is the complete list of keys.  They don't use any prefix.
-
-- ``border-width``,
-- ``border-top-width``, ``border-right-width``, ``border-bottom-width``,
-  ``border-left-width``,
-- ``padding``,
-- ``padding-top``, ``padding-right``, ``padding-bottom``, ``padding-left``,
-- ``border-radius``,
-- ``border-top-left-radius``, ``border-top-right-radius``,
-  ``border-bottom-right-radius``, ``border-bottom-left-radius``,
-- ``box-shadow``,
-- ``border-TeXcolor``, ``background-TeXcolor``, ``box-shadow-TeXcolor``,
-  ``TeXcolor``,
-- ``TeXextras``,
-- and ``addstrut`` which is a boolean key, i.e. to be used as ``addstrut=true``,
-  or ``addstrut`` alone where ``=true`` is omitted, or ``addstrut=false``.
-
-This last key is specific to :code-tex:`\\sphinxbox` and it means to add a
-:code-tex:`\\strut` so that heights and depths are equalized across various
-instances on the same line with varying contents.  The default is
-``addstrut=false``.  The combination ``addstrut, padding-bottom=0pt,
-padding-top=1pt`` is often satisfactory.
-
-Refer to :ref:`additionalcss` for important syntax information regarding the
-other keys.  The default configuration uses no shadow, a border-width of
-:code-tex:`\\fboxrule`, a padding of :code-tex:`\\fboxsep`, circular corners
-with radii :code-tex:`\\fboxsep` and background and border colors as for the
-default rendering of code-blocks.
-
-When a :code-tex:`\\sphinxbox` usage is nested within another one, it will ignore the
-options of the outer one: it first resets all options to their default state
-as they were prior to applying the outer box options, then it applies its own
-specific ones.
-
-One can modify these defaults via the command
-:code-tex:`\\sphinxboxsetup{key=value,...}`.  The effect is cumulative, if one
-uses this command multiple times.  Here the options are a mandatory argument
-so are within curly braces, not square brackets.
-
-Here is some example of use:
-
-.. code-block:: latex
-
-   latex_elements = {
-       'preamble': r'''
-   % modify globally the defaults
-   \sphinxboxsetup{border-width=2pt,%
-                   border-radius=4pt,%
-                   background-TeXcolor=yellow!20}
-   % configure some styling element with some extra specific options:
-   \protected\def\sphinxkeyboard#1{\sphinxbox[border-TeXcolor=green]{\sphinxcode{#1}}}
-   ''',
-   }
-
-A utility :code-tex:`\\newsphinxbox` is provided to create a new boxing macro,
-say :code-tex:`\\foo` which will act exactly like :code-tex:`\\sphinxbox` but
-with a given extra configuration:
-
-.. code-block:: latex
-
-   % the specific options to \foo are within brackets
-   \newsphinxbox[border-radius=0pt, box-shadow=2pt 2pt]{\foo}
-   % then use this \foo, possibly with some extra options still:
-   \protected\def\sphinxguilabel#1{\foo{#1}}
-   \protected\def\sphinxmenuselection#1{\foo[box-shadow-TeXcolor=gray]{#1}}
-
-Boxes rendered with :code-tex:`\\foo` obey as the ones using directly
-:code-tex:`\\sphinxbox` the current configuration as set possibly mid-way in
-document via :code-tex:`\\sphinxboxsetup` (from a :dudir:`raw` LaTeX mark-up),
-the only difference is that they have an initial additional set of default
-extras.
-
-In the above examples, you can probably use :code-tex:`\\renewcommand` syntax
-if you prefer it to :code-tex:`\\protected\\def` (with ``[1]`` in place of
-``#1`` then).
-
+- ``\sphinxcite``: A wrapper of standard ``\cite`` for citation references.
 
 Environments
 ~~~~~~~~~~~~
 
 - A :dudir:`figure` may have an optional legend with arbitrary body
   elements: they are rendered in a ``sphinxlegend`` environment. The default
-  definition issues :code-tex:`\\small`, and ends with :code-tex:`\\par`.
+  definition issues ``\small``, and ends with ``\par``.
 
   .. versionadded:: 1.5.6
-     Formerly, the :code-tex:`\\small` was hardcoded in LaTeX writer and the ending
-     :code-tex:`\\par` was lacking.
+     Formerly, the ``\small`` was hardcoded in LaTeX writer and the ending
+     ``\par`` was lacking.
 
 - Environments associated with admonitions:
 
@@ -1843,12 +961,12 @@ Environments
   - ``sphinxdanger``,
   - ``sphinxerror``.
 
-  They may be :code-tex:`\\renewenvironment`
+  They may be ``\renewenvironment``
   'd individually, and must then be defined with one argument (it is the heading
   of the notice, for example ``Warning:`` for :dudir:`warning` directive, if
   English is the document language). Their default definitions use either the
   *sphinxheavybox* (for the last 5 ones) or the *sphinxlightbox*
-  environments, configured to use the parameters (colors, border thickness)
+  environments, configured to use the parameters (colours, border thickness)
   specific to each type, which can be set via ``'sphinxsetup'`` string.
 
   .. versionchanged:: 1.5
@@ -1856,25 +974,8 @@ Environments
      parameters, such as ``noteBorderColor``, ``noteborder``,
      ``warningBgColor``, ``warningBorderColor``, ``warningborder``, ...
 
-- Environment for the :rst:dir:`seealso` directive: ``sphinxseealso``.
-  It takes one argument which will be the localized string ``See also``
-  followed with a colon.
-
-  .. versionadded:: 6.1.0
-  .. versionchanged:: 6.2.0
-     Colon made part of the mark-up rather than being inserted by the
-     environment for coherence with how admonitions are handled generally.
-
-- Environment for the :rst:dir:`todo` directive: ``sphinxtodo``.
-  It takes one argument, namely the localization of ``Todo``
-  (with a colon at the end; the default rendering will remove that
-  colon and put the localized string in its own colored title-row).
-
-  .. versionadded:: 7.4.0
-
-- The :dudir:`topic`, contents_ and :dudir:`sidebar` directives
-  are associated with respectively ``sphinxtopic``, ``sphinxcontents``,
-  and ``sphinxsidebar`` environments.
+- The :dudir:`contents` directive (with ``:local:`` option) and the
+  :dudir:`topic` directive are implemented by environment ``sphinxShadowBox``.
 
   .. versionadded:: 1.4.2
      Former code refactored into an environment allowing page breaks.
@@ -1882,16 +983,11 @@ Environments
   .. versionchanged:: 1.5
      Options ``shadowsep``, ``shadowsize``,  ``shadowrule``.
 
-  .. versionadded:: 8.1.0
-     Separate environments (all three wrappers around ``sphinxShadowBox``)
-     and separate customizability.
-
-- The literal blocks (via ``::`` or :rst:dir:`code-block`), and literal
-  includes (:rst:dir:`literalinclude`) are
+- The literal blocks (via ``::`` or :rst:dir:`code-block`), are
   implemented using ``sphinxVerbatim`` environment which is a wrapper of
   ``Verbatim`` environment from package ``fancyvrb.sty``. It adds the handling
   of the top caption and the wrapping of long lines, and a frame which allows
-  page breaks. Inside tables the used
+  pagebreaks. Inside tables the used
   environment is ``sphinxVerbatimintable`` (it does not draw a frame, but
   allows a caption).
 
@@ -1909,7 +1005,7 @@ Environments
 
   .. versionadded:: 1.6.6
      Easier customizability of the formatting via exposed to user LaTeX macros
-     such as :code-tex:`\\sphinxVerbatimHighlightLine`.
+     such as ``\sphinxVerbatimHighlightLine``.
 
 - The bibliography uses ``sphinxthebibliography`` and the Python Module index
   as well as the general index both use ``sphinxtheindex``; these environments
@@ -1922,73 +1018,30 @@ Environments
 Miscellany
 ~~~~~~~~~~
 
-- Every text paragraph in document body starts with :code-tex:`\\sphinxAtStartPar`.
-  Currently, this is used to insert a zero width horizontal skip which
-  is a trick to allow TeX hyphenation of the first word of a paragraph
-  in a narrow context (like a table cell). For ``'lualatex'`` which
-  does not need the trick, the :code-tex:`\\sphinxAtStartPar` does nothing.
-
-  .. versionadded:: 3.5.0
-
 - The section, subsection, ... headings are set using  *titlesec*'s
-  :code-tex:`\\titleformat` command.
+  ``\titleformat`` command.
 
 - For the ``'manual'`` docclass, the chapter headings can be customized using
-  *fncychap*'s commands :code-tex:`\\ChNameVar`, :code-tex:`\\ChNumVar`,
-  :code-tex:`\\ChTitleVar`. File :file:`sphinx.sty` has custom re-definitions in
-  case of *fncychap* option ``Bjarne``.
+  *fncychap*'s commands ``\ChNameVar``, ``\ChNumVar``, ``\ChTitleVar``. File
+  :file:`sphinx.sty` has custom re-definitions in case of *fncychap*
+  option ``Bjarne``.
 
   .. versionchanged:: 1.5
      Formerly, use of *fncychap* with other styles than ``Bjarne`` was
      dysfunctional.
 
-- The :dudir:`role` directive allows to mark inline text with class arguments.
-  This is handled in LaTeX output via the :code-tex:`\\DUrole` dispatcher
-  command `as in Docutils <classarguments_>`_.  Object signatures also use
-  :code-tex:`\\DUrole` for some components, with one or two-letters class
-  names as in HTML output.
-
-  .. versionchanged:: 8.1.0
-     When multiple classes are injected via a a custom role, the LaTeX output
-     uses nested :code-tex:`\\DUrole`'s as in the `Docutils documentation
-     <classarguments_>`_.  Formerly it used a single :code-tex:`\\DUrole` with
-     comma separated classes, making the LaTeX customization more arduous.
-
-.. _classarguments: https://docutils.sourceforge.io/docs/user/latex.html#custom-interpreted-text-roles
-
-.. _latexcontainer:
-
-- Docutils :dudir:`container` directives are supported in LaTeX output: to
-  let a container class with name ``foo`` influence the final PDF via LaTeX,
-  it is only needed to define in the preamble an environment
-  ``sphinxclassfoo``.  A simple example would be:
-
-  .. code-block:: latex
-
-     \newenvironment{sphinxclassred}{\color{red}}{}
-
-  Currently the class names must contain only ASCII characters and avoid
-  characters special to LaTeX such as ``\``.
-
-  .. versionadded:: 4.1.0
-
 .. hint::
 
    As an experimental feature, Sphinx can use user-defined template file for
-   LaTeX source if you have a file named ``_templates/latex.tex.jinja`` in your
+   LaTeX source if you have a file named ``_templates/latex.tex_t`` in your
    project.
 
-   Additional files ``longtable.tex.jinja``, ``tabulary.tex.jinja`` and
-   ``tabular.tex.jinja`` can be added to ``_templates/`` to configure some
-   aspects of table rendering (such as the caption position).
+   Additional files ``longtable.tex_t``, ``tabulary.tex_t`` and
+   ``tabular.tex_t`` can be added to ``_templates/`` to configure some aspects
+   of table rendering (such as the caption position).
 
    .. versionadded:: 1.6
       currently all template variables are unstable and undocumented.
-
-   .. versionchanged:: 7.4
-      Added support for the ``.jinja`` file extension, which is preferred.
-      The old file names remain supported.
-      (``latex.tex_t``, ``longtable.tex_t``, ``tabulary.tex_t``, and ``tabular.tex_t``)
 
 .. raw:: latex
 

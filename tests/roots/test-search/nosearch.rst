@@ -3,5 +3,5 @@
 nosearch
 ========
 
-bat
+zfs
 latex

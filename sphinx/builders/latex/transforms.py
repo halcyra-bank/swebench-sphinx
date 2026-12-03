@@ -1,58 +1,41 @@
-"""Transforms for LaTeX builder."""
+"""
+    sphinx.builders.latex.transforms
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Transforms for LaTeX builder.
 
-from typing import TYPE_CHECKING, cast
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Any, Dict, List, Set, Tuple
+from typing import cast
 
 from docutils import nodes
-from docutils.transforms.references import Substitutions
+from docutils.nodes import Element, Node
 
 from sphinx import addnodes
+from sphinx.application import Sphinx
 from sphinx.builders.latex.nodes import (
-    captioned_literal_block,
-    footnotemark,
-    footnotetext,
-    math_reference,
-    thebibliography,
+    captioned_literal_block, footnotemark, footnotetext, math_reference, thebibliography
 )
-from sphinx.locale import __
+from sphinx.domains.citation import CitationDomain
 from sphinx.transforms import SphinxTransform
 from sphinx.transforms.post_transforms import SphinxPostTransform
 from sphinx.util.nodes import NodeMatcher
-
-if TYPE_CHECKING:
-    from typing import Any
-
-    from docutils.nodes import Element, Node
-
-    from sphinx.application import Sphinx
-    from sphinx.util.typing import ExtensionMetadata
 
 URI_SCHEMES = ('mailto:', 'http:', 'https:', 'ftp:')
 
 
 class FootnoteDocnameUpdater(SphinxTransform):
     """Add docname to footnote and footnote_reference nodes."""
-
     default_priority = 700
     TARGET_NODES = (nodes.footnote, nodes.footnote_reference)
 
     def apply(self, **kwargs: Any) -> None:
         matcher = NodeMatcher(*self.TARGET_NODES)
-        for node in matcher.findall(self.document):
-            node['docname'] = self.env.current_document.docname
-
-
-class SubstitutionDefinitionsRemover(SphinxPostTransform):
-    """Remove ``substitution_definition`` nodes from doctrees."""
-
-    # should be invoked after Substitutions process
-    default_priority = Substitutions.default_priority + 1
-    formats = ('latex',)
-
-    def run(self, **kwargs: Any) -> None:
-        for node in list(self.document.findall(nodes.substitution_definition)):
-            node.parent.remove(node)
+        for node in self.document.traverse(matcher):  # type: nodes.Element
+            node['docname'] = self.env.docname
 
 
 class ShowUrlsTransform(SphinxPostTransform):
@@ -62,9 +45,8 @@ class ShowUrlsTransform(SphinxPostTransform):
 
     .. note:: This transform is used for integrated doctree
     """
-
     default_priority = 400
-    formats = ('latex',)
+    builders = ('latex',)
 
     # references are expanded to footnotes (or not)
     expanded = False
@@ -72,7 +54,7 @@ class ShowUrlsTransform(SphinxPostTransform):
     def run(self, **kwargs: Any) -> None:
         try:
             # replace id_prefix temporarily
-            settings: Any = self.document.settings
+            settings = self.document.settings  # type: Any
             id_prefix = settings.id_prefix
             settings.id_prefix = 'show_urls'
 
@@ -88,10 +70,11 @@ class ShowUrlsTransform(SphinxPostTransform):
         if show_urls is False or show_urls == 'no':
             return
 
-        for node in list(self.document.findall(nodes.reference)):
+        for node in self.document.traverse(nodes.reference):
             uri = node.get('refuri', '')
             if uri.startswith(URI_SCHEMES):
-                uri = uri.removeprefix('mailto:')
+                if uri.startswith('mailto:'):
+                    uri = uri[7:]
                 if node.astext() != uri:
                     index = node.parent.index(node)
                     docname = self.get_docname_for_node(node)
@@ -102,28 +85,21 @@ class ShowUrlsTransform(SphinxPostTransform):
 
                         self.expanded = True
                     else:  # all other true values (b/w compat)
-                        textnode = nodes.Text(' (%s)' % uri)
+                        textnode = nodes.Text(" (%s)" % uri)
                         node.parent.insert(index + 1, textnode)
 
     def get_docname_for_node(self, node: Node) -> str:
         while node:
             if isinstance(node, nodes.document):
-                return self.env.path2doc(node['source']) or ''
+                return self.env.path2doc(node['source'])
             elif isinstance(node, addnodes.start_of_file):
                 return node['docname']
             else:
                 node = node.parent
 
-        try:
-            source = node['source']
-        except TypeError:
-            raise ValueError(__('Failed to get a docname!')) from None
-        msg = __('Failed to get a docname for source %r!') % source
-        raise ValueError(msg)
+        return None  # never reached here. only for type hinting
 
-    def create_footnote(
-        self, uri: str, docname: str
-    ) -> tuple[nodes.footnote, nodes.footnote_reference]:
+    def create_footnote(self, uri: str, docname: str) -> Tuple[nodes.footnote, nodes.footnote_reference]:  # NOQA
         reference = nodes.reference('', nodes.Text(uri), refuri=uri, nolinkurl=True)
         footnote = nodes.footnote(uri, auto=1, docname=docname)
         footnote['names'].append('#')
@@ -131,9 +107,8 @@ class ShowUrlsTransform(SphinxPostTransform):
         footnote += nodes.paragraph('', '', reference)
         self.document.note_autofootnote(footnote)
 
-        footnote_ref = nodes.footnote_reference(
-            '[#]_', auto=1, refid=footnote['ids'][0], docname=docname
-        )
+        footnote_ref = nodes.footnote_reference('[#]_', auto=1,
+                                                refid=footnote['ids'][0], docname=docname)
         footnote_ref += nodes.Text('#')
         self.document.note_autofootnote_ref(footnote_ref)
         footnote.add_backref(footnote_ref['ids'][0])
@@ -153,7 +128,7 @@ class ShowUrlsTransform(SphinxPostTransform):
                     break
 
             # assign new footnote number
-            old_label = cast('nodes.label', footnote[0])
+            old_label = cast(nodes.label, footnote[0])
             old_label.replace_self(nodes.label('', str(num)))
             if old_label in footnote['names']:
                 footnote['names'].remove(old_label.astext())
@@ -171,9 +146,9 @@ class FootnoteCollector(nodes.NodeVisitor):
     """Collect footnotes and footnote references on the document"""
 
     def __init__(self, document: nodes.document) -> None:
-        self.auto_footnotes: list[nodes.footnote] = []
-        self.used_footnote_numbers: set[str] = set()
-        self.footnote_refs: list[nodes.footnote_reference] = []
+        self.auto_footnotes = []            # type: List[nodes.footnote]
+        self.used_footnote_numbers = set()  # type: Set[str]
+        self.footnote_refs = []             # type: List[nodes.footnote_reference]
         super().__init__(document)
 
     def unknown_visit(self, node: Node) -> None:
@@ -206,7 +181,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
                   headings having footnotes
                   <footnote_reference>
                       1
-              <footnote ids="id1">
+              <footnote ids="1">
                   <label>
                       1
                   <paragraph>
@@ -217,9 +192,11 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
           <section>
               <title>
                   headings having footnotes
-                  <footnotemark refid="id1">
+                  <footnotemark>
                       1
-              <footnotetext ids="id1">
+              <footnotetext>
+                  footnote body
+              <footnotetext>
                   <label>
                       1
                   <paragraph>
@@ -234,7 +211,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
               1
           blah blah blah ...
 
-          <footnote ids="id1">
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
@@ -243,7 +220,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
       After::
 
           blah blah blah
-          <footnote ids="id1">
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
@@ -251,8 +228,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
           blah blah blah ...
 
     * Replace second and subsequent footnote references which refers same footnote definition
-      by footnotemark node.  Additionally, the footnote definition node is marked as
-      "referred".
+      by footnotemark node.
 
       Before::
 
@@ -264,7 +240,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
               1
           blah blah blah ...
 
-          <footnote ids="id1">
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
@@ -273,13 +249,13 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
       After::
 
           blah blah blah
-          <footnote ids="id1" referred=True>
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
                   footnote body
           blah blah blah
-          <footnotemark refid="id1">
+          <footnotemark>
               1
           blah blah blah ...
 
@@ -287,7 +263,7 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
 
       Before::
 
-          <footnote ids="id1">
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
@@ -304,26 +280,26 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
           <table>
               <title>
                   title having footnote_reference
-                  <footnote_reference refid="id1">
+                  <footnote_reference refid="1">
                       1
               <tgroup>
                   <thead>
                       <row>
                           <entry>
                               header having footnote_reference
-                              <footnote_reference refid="id2">
+                              <footnote_reference refid="2">
                                   2
                   <tbody>
                       <row>
                       ...
 
-          <footnote ids="id1">
+          <footnote ids="1">
               <label>
                   1
               <paragraph>
                   footnote body
 
-          <footnote ids="id2">
+          <footnote ids="2">
               <label>
                   2
               <paragraph>
@@ -334,23 +310,23 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
           <table>
               <title>
                   title having footnote_reference
-                  <footnotemark refid="id1">
+                  <footnotemark>
                       1
               <tgroup>
                   <thead>
                       <row>
                           <entry>
                               header having footnote_reference
-                              <footnotemark refid="id2">
+                              <footnotemark>
                                   2
                   <tbody>
-                      <footnotetext ids="id1">
+                      <footnotetext>
                           <label>
                               1
                           <paragraph>
                               footnote body
 
-                      <footnotetext ids="id2">
+                      <footnotetext>
                           <label>
                               2
                           <paragraph>
@@ -360,10 +336,10 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
     """
 
     default_priority = 600
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
-        footnotes = list(self.document.findall(nodes.footnote))
+        footnotes = list(self.document.traverse(nodes.footnote))
         for node in footnotes:
             node.parent.remove(node)
 
@@ -372,14 +348,12 @@ class LaTeXFootnoteTransform(SphinxPostTransform):
 
 
 class LaTeXFootnoteVisitor(nodes.NodeVisitor):
-    def __init__(
-        self, document: nodes.document, footnotes: list[nodes.footnote]
-    ) -> None:
-        self.appeared: dict[tuple[str, str], nodes.footnote] = {}
-        self.footnotes: list[nodes.footnote] = footnotes
-        self.pendings: list[nodes.footnote] = []
-        self.table_footnotes: list[nodes.footnote] = []
-        self.restricted: Element | None = None
+    def __init__(self, document: nodes.document, footnotes: List[nodes.footnote]) -> None:
+        self.appeared = set()       # type: Set[Tuple[str, str]]
+        self.footnotes = footnotes  # type: List[nodes.footnote]
+        self.pendings = []          # type: List[nodes.footnote]
+        self.table_footnotes = []   # type: List[nodes.footnote]
+        self.restricted = None      # type: nodes.Element
         super().__init__(document)
 
     def unknown_visit(self, node: Node) -> None:
@@ -396,8 +370,8 @@ class LaTeXFootnoteVisitor(nodes.NodeVisitor):
         if self.restricted == node:
             self.restricted = None
             pos = node.parent.index(node)
-            for i, footnote in enumerate(self.pendings):
-                fntext = footnotetext('', *footnote.children, ids=footnote['ids'])
+            for i, footnote, in enumerate(self.pendings):
+                fntext = footnotetext('', *footnote.children)
                 node.parent.insert(pos + i + 1, fntext)
             self.pendings = []
 
@@ -440,9 +414,9 @@ class LaTeXFootnoteVisitor(nodes.NodeVisitor):
         self.unrestrict(node)
 
     def depart_table(self, node: nodes.table) -> None:
-        tbody = next(node.findall(nodes.tbody))
+        tbody = list(node.traverse(nodes.tbody))[0]
         for footnote in reversed(self.table_footnotes):
-            fntext = footnotetext('', *footnote.children, ids=footnote['ids'])
+            fntext = footnotetext('', *footnote.children)
             tbody.insert(0, fntext)
 
         self.table_footnotes = []
@@ -456,35 +430,31 @@ class LaTeXFootnoteVisitor(nodes.NodeVisitor):
     def visit_footnote_reference(self, node: nodes.footnote_reference) -> None:
         number = node.astext().strip()
         docname = node['docname']
-        if (docname, number) in self.appeared:
-            footnote = self.appeared[docname, number]
-            footnote['referred'] = True
-
-            mark = footnotemark('', number, refid=node['refid'])
+        if self.restricted:
+            mark = footnotemark('', number)
+            node.replace_self(mark)
+            if (docname, number) not in self.appeared:
+                footnote = self.get_footnote_by_reference(node)
+                self.pendings.append(footnote)
+        elif (docname, number) in self.appeared:
+            mark = footnotemark('', number)
             node.replace_self(mark)
         else:
             footnote = self.get_footnote_by_reference(node)
-            if self.restricted:
-                mark = footnotemark('', number, refid=node['refid'])
-                node.replace_self(mark)
-                self.pendings.append(footnote)
-            else:
-                self.footnotes.remove(footnote)
-                node.replace_self(footnote)
-                footnote.walkabout(self)
+            self.footnotes.remove(footnote)
+            node.replace_self(footnote)
+            footnote.walkabout(self)
 
-            self.appeared[docname, number] = footnote
+        self.appeared.add((docname, number))
         raise nodes.SkipNode
 
-    def get_footnote_by_reference(
-        self, node: nodes.footnote_reference
-    ) -> nodes.footnote:
+    def get_footnote_by_reference(self, node: nodes.footnote_reference) -> nodes.footnote:
         docname = node['docname']
         for footnote in self.footnotes:
             if docname == footnote['docname'] and footnote['ids'][0] == node['refid']:
                 return footnote
 
-        raise ValueError(__('No footnote was found for given reference node %r') % node)
+        return None
 
 
 class BibliographyTransform(SphinxPostTransform):
@@ -517,13 +487,12 @@ class BibliographyTransform(SphinxPostTransform):
                 <citation>
                     ...
     """
-
     default_priority = 750
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
         citations = thebibliography()
-        for node in list(self.document.findall(nodes.citation)):
+        for node in self.document.traverse(nodes.citation):
             node.parent.remove(node)
             citations += node
 
@@ -537,21 +506,17 @@ class CitationReferenceTransform(SphinxPostTransform):
     To handle citation reference easily on LaTeX writer, this converts
     pending_xref nodes to citation_reference.
     """
-
     default_priority = 5  # before ReferencesResolver
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
-        domain = self.env.domains.citation_domain
-        matcher = NodeMatcher(
-            addnodes.pending_xref, refdomain='citation', reftype='ref'
-        )
-        for node in matcher.findall(self.document):
+        domain = cast(CitationDomain, self.env.get_domain('citation'))
+        matcher = NodeMatcher(addnodes.pending_xref, refdomain='citation', reftype='ref')
+        for node in self.document.traverse(matcher):  # type: addnodes.pending_xref
             docname, labelid, _ = domain.citations.get(node['reftarget'], ('', '', 0))
             if docname:
-                citation_ref = nodes.citation_reference(
-                    '', '', *node.children, docname=docname, refname=labelid
-                )
+                citation_ref = nodes.citation_reference('', '', *node.children,
+                                                        docname=docname, refname=labelid)
                 node.replace_self(citation_ref)
 
 
@@ -561,53 +526,48 @@ class MathReferenceTransform(SphinxPostTransform):
     To handle math reference easily on LaTeX writer, this converts pending_xref
     nodes to math_reference.
     """
-
     default_priority = 5  # before ReferencesResolver
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
-        equations = self.env.domains.math_domain.data['objects']
-        for node in self.document.findall(addnodes.pending_xref):
-            if node['refdomain'] == 'math' and node['reftype'] in {'eq', 'numref'}:
+        equations = self.env.get_domain('math').data['objects']
+        for node in self.document.traverse(addnodes.pending_xref):
+            if node['refdomain'] == 'math' and node['reftype'] in ('eq', 'numref'):
                 docname, _ = equations.get(node['reftarget'], (None, None))
                 if docname:
-                    refnode = math_reference(
-                        '', docname=docname, target=node['reftarget']
-                    )
+                    refnode = math_reference('', docname=docname, target=node['reftarget'])
                     node.replace_self(refnode)
 
 
 class LiteralBlockTransform(SphinxPostTransform):
     """Replace container nodes for literal_block by captioned_literal_block."""
-
     default_priority = 400
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
         matcher = NodeMatcher(nodes.container, literal_block=True)
-        for node in matcher.findall(self.document):
+        for node in self.document.traverse(matcher):  # type: nodes.container
             newnode = captioned_literal_block('', *node.children, **node.attributes)
             node.replace_self(newnode)
 
 
 class DocumentTargetTransform(SphinxPostTransform):
     """Add :doc label to the first section of each document."""
-
     default_priority = 400
-    formats = ('latex',)
+    builders = ('latex',)
 
     def run(self, **kwargs: Any) -> None:
-        for node in self.document.findall(addnodes.start_of_file):
+        for node in self.document.traverse(addnodes.start_of_file):
             section = node.next_node(nodes.section)
             if section:
                 section['ids'].append(':doc')  # special label for :doc:
 
 
-class IndexInSectionTitleTransform(SphinxPostTransform):
-    r"""Move index nodes in section title to outside of the title.
+class IndexInSectionTitleTransform(SphinxTransform):
+    """Move index nodes in section title to outside of the title.
 
     LaTeX index macro is not compatible with some handling of section titles
-    such as uppercasing done on LaTeX side (cf. fncychap handling of ``\chapter``).
+    such as uppercasing done on LaTeX side (cf. fncychap handling of ``\\chapter``).
     Moving the index node to after the title node fixes that.
 
     Before::
@@ -629,22 +589,19 @@ class IndexInSectionTitleTransform(SphinxPostTransform):
                 blah blah blah
             ...
     """
-
     default_priority = 400
-    formats = ('latex',)
 
-    def run(self, **kwargs: Any) -> None:
-        for node in list(self.document.findall(nodes.title)):
+    def apply(self, **kwargs: Any) -> None:
+        for node in self.document.traverse(nodes.title):
             if isinstance(node.parent, nodes.section):
-                for i, index in enumerate(node.findall(addnodes.index)):
+                for i, index in enumerate(node.traverse(addnodes.index)):
                     # move the index node next to the section title
                     node.remove(index)
                     node.parent.insert(i + 1, index)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_transform(FootnoteDocnameUpdater)
-    app.add_post_transform(SubstitutionDefinitionsRemover)
     app.add_post_transform(BibliographyTransform)
     app.add_post_transform(CitationReferenceTransform)
     app.add_post_transform(DocumentTargetTransform)

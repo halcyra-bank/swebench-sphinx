@@ -1,4 +1,4 @@
-from os import *  # ruff: ignore[undefined-local-with-import-star]
+from os import *  # NOQA
 
 
 class Foo:

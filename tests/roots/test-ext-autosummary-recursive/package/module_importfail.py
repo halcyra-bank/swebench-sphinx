@@ -1,2 +1,4 @@
+import sys
+
 # Fail module import in a catastrophic way
-raise SystemExit(1)
+sys.exit(1)

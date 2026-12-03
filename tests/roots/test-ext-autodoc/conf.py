@@ -1,18 +1,15 @@
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path.cwd().resolve()))
+sys.path.insert(0, os.path.abspath('.'))
 
 extensions = ['sphinx.ext.autodoc']
 
-autodoc_mock_imports = [
-    'dummy',
-]
+# The suffix of source filenames.
+source_suffix = '.rst'
 
-autodoc_type_aliases = {
-    'buffer_like': 'buffer_like',
-    'pathlike': 'pathlike',
-    'Handler': 'Handler',
-}
+autodoc_mock_imports = [
+    'dummy'
+]
 
 nitpicky = True

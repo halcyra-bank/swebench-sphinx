@@ -5,7 +5,7 @@ from functools import wraps
 class AsyncClass:
     async def do_coroutine(self):
         """A documented coroutine function"""
-        attr_coro_result = await _other_coro_func()
+        attr_coro_result = await _other_coro_func()  # NOQA
 
     @classmethod
     async def do_coroutine2(cls):
@@ -17,13 +17,9 @@ class AsyncClass:
         """A documented coroutine staticmethod"""
         pass
 
-    async def do_asyncgen(self):
-        """A documented async generator"""
-        yield
 
-
-async def _other_coro_func():  # ruff: ignore[unused-async]
-    return 'run'
+async def _other_coro_func():
+    return "run"
 
 
 def myawait(f):
@@ -31,7 +27,6 @@ def myawait(f):
     def wrapper(*args, **kwargs):
         awaitable = f(*args, **kwargs)
         return asyncio.run(awaitable)
-
     return wrapper
 
 

@@ -1,12 +1,15 @@
 .. _extension-tutorials-index:
 
-Tutorials
-=========
+Extension tutorials
+===================
+
+Refer to the following tutorials to get started with extension development.
+
 
 .. toctree::
-   :maxdepth: 2
+   :caption: Directive tutorials
+   :maxdepth: 1
 
-   extending_syntax
-   extending_build
-   adding_domain
-   autodoc_ext
+   helloworld
+   todo
+   recipe

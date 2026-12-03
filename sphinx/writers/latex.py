@@ -1,67 +1,67 @@
-"""Custom docutils writer for LaTeX.
+"""
+    sphinx.writers.latex
+    ~~~~~~~~~~~~~~~~~~~~
 
-Much of this code is adapted from Dave Kuhlman's "docpy" writer from his
-docutils sandbox.
+    Custom docutils writer for LaTeX.
+
+    Much of this code is adapted from Dave Kuhlman's "docpy" writer from his
+    docutils sandbox.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
 """
 
-from __future__ import annotations
-
 import re
+import warnings
 from collections import defaultdict
-from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from os import path
+from typing import Any, Dict, Iterable, Iterator, List, Tuple, Set, Union
+from typing import cast
 
-import docutils
 from docutils import nodes, writers
-from roman_numerals import RomanNumeral
+from docutils.nodes import Element, Node, Text
 
-from sphinx import addnodes, highlighting
+from sphinx import addnodes
+from sphinx import highlighting
+from sphinx.deprecation import (
+    RemovedInSphinx40Warning, RemovedInSphinx50Warning, deprecated_alias
+)
+from sphinx.domains import IndexEntry
+from sphinx.domains.std import StandardDomain
 from sphinx.errors import SphinxError
-from sphinx.locale import _, __, admonitionlabels
-from sphinx.util import logging, texescape
+from sphinx.locale import admonitionlabels, _, __
+from sphinx.util import split_into, logging, texescape
 from sphinx.util.docutils import SphinxTranslator
-from sphinx.util.index_entries import split_index_msg
 from sphinx.util.nodes import clean_astext, get_prev_node
 from sphinx.util.template import LaTeXRenderer
 from sphinx.util.texescape import tex_replace_map
 
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from typing import Any, ClassVar
+try:
+    from docutils.utils.roman import toRoman
+except ImportError:
+    # In Debain/Ubuntu, roman package is provided as roman, not as docutils.utils.roman
+    from roman import toRoman  # type: ignore
 
-    from docutils.nodes import Element, Node, Text
-
+if False:
+    # For type annotation
     from sphinx.builders.latex import LaTeXBuilder
     from sphinx.builders.latex.theming import Theme
-    from sphinx.domains import IndexEntry
 
 
 logger = logging.getLogger(__name__)
 
 MAX_CITATION_LABEL_LENGTH = 8
-LATEXSECTIONNAMES = [
-    'part',
-    'chapter',
-    'section',
-    'subsection',
-    'subsubsection',
-    'paragraph',
-    'subparagraph',
-]
-ENUMERATE_LIST_STYLE = defaultdict(
-    lambda: r'\arabic',
-    {
-        'arabic': r'\arabic',
-        'loweralpha': r'\alph',
-        'upperalpha': r'\Alph',
-        'lowerroman': r'\roman',
-        'upperroman': r'\Roman',
-    },
-)
-VERBATIM_CHUNKSIZE = 500
+LATEXSECTIONNAMES = ["part", "chapter", "section", "subsection",
+                     "subsubsection", "paragraph", "subparagraph"]
+ENUMERATE_LIST_STYLE = defaultdict(lambda: r'\arabic',
+                                   {
+                                       'arabic': r'\arabic',
+                                       'loweralpha': r'\alph',
+                                       'upperalpha': r'\Alph',
+                                       'lowerroman': r'\roman',
+                                       'upperroman': r'\Roman',
+                                   })
 
-CR = '\n'
-BLANKLINE = '\n\n'
 EXTRA_RE = re.compile(r'^(.*\S)\s+\(([^()]*)\)\s*$')
 
 
@@ -73,158 +73,111 @@ class UnsupportedError(SphinxError):
     category = 'Markup is unsupported in LaTeX'
 
 
-class LaTeXWriter(writers.Writer):  # type: ignore[type-arg]
+class LaTeXWriter(writers.Writer):
+
     supported = ('sphinxlatex',)
 
-    settings_spec = (
-        'LaTeX writer options',
-        '',
-        (
-            ('Document name', ['--docname'], {'default': ''}),
-            ('Document class', ['--docclass'], {'default': 'manual'}),
-            ('Author', ['--author'], {'default': ''}),
-        ),
-    )
-    settings_defaults: ClassVar[dict[str, Any]] = {}
+    settings_spec = ('LaTeX writer options', '', (
+        ('Document name', ['--docname'], {'default': ''}),
+        ('Document class', ['--docclass'], {'default': 'manual'}),
+        ('Author', ['--author'], {'default': ''}),
+    ))
+    settings_defaults = {}  # type: Dict
 
-    theme: Theme
+    output = None
 
-    def __init__(self, builder: LaTeXBuilder) -> None:
+    def __init__(self, builder: "LaTeXBuilder") -> None:
         super().__init__()
         self.builder = builder
+        self.theme = None  # type: Theme
 
     def translate(self) -> None:
-        assert isinstance(self.document, nodes.document)
-        visitor = self.builder.create_translator(
-            self.document, self.builder, self.theme
-        )
+        try:
+            visitor = self.builder.create_translator(self.document, self.builder, self.theme)
+        except TypeError:
+            warnings.warn('LaTeXTranslator now takes 3rd argument; "theme".',
+                          RemovedInSphinx50Warning, stacklevel=2)
+            visitor = self.builder.create_translator(self.document, self.builder)
+
         self.document.walkabout(visitor)
-        self.output = cast('LaTeXTranslator', visitor).astext()
+        self.output = cast(LaTeXTranslator, visitor).astext()
 
 
 # Helper classes
-
 
 class Table:
     """A table data"""
 
     def __init__(self, node: Element) -> None:
-        self.header: list[str] = []
-        self.body: list[str] = []
-        self.align = node.get('align', 'default')
-        self.classes: list[str] = node.get('classes', [])
-        self.styles: list[str] = []
-        if 'standard' in self.classes:
-            self.styles.append('standard')
-        elif 'borderless' in self.classes:
-            self.styles.append('borderless')
-        elif 'booktabs' in self.classes:
-            self.styles.append('booktabs')
-        if 'nocolorrows' in self.classes:
-            self.styles.append('nocolorrows')
-        elif 'colorrows' in self.classes:
-            self.styles.append('colorrows')
+        self.header = []                        # type: List[str]
+        self.body = []                          # type: List[str]
+        self.align = node.get('align')
         self.colcount = 0
-        self.colspec: str = ''
-        if 'booktabs' in self.styles or 'borderless' in self.styles:
-            self.colsep: str | None = ''
-        elif 'standard' in self.styles:
-            self.colsep = '|'
-        else:
-            self.colsep = None
-        self.colwidths: list[int] = []
+        self.colspec = None                     # type: str
+        self.colwidths = []                     # type: List[int]
         self.has_problematic = False
+        self.has_oldproblematic = False
         self.has_verbatim = False
-        # cf https://github.com/sphinx-doc/sphinx/issues/13646#issuecomment-2958309632
-        self.is_nested = False
-        self.caption: list[str] = []
-        self.stubs: list[int] = []
+        self.caption = None                     # type: List[str]
+        self.stubs = []                         # type: List[int]
 
         # current position
         self.col = 0
         self.row = 0
 
-        # A dict mapping a table location to a cell_id (cell = rectangular area)
-        self.cells: dict[tuple[int, int], int] = defaultdict(int)
-        self.cell_id = 0  # last assigned cell_id
+        # for internal use
+        self.classes = node.get('classes', [])  # type: List[str]
+        self.cells = defaultdict(int)           # type: Dict[Tuple[int, int], int]
+                                                # it maps table location to cell_id
+                                                # (cell = rectangular area)
+        self.cell_id = 0                        # last assigned cell_id
 
     def is_longtable(self) -> bool:
-        """True if and only if table uses longtable environment.
-
-        In absence of longtable class can only be used trustfully on departing
-        the table, as the number of rows is not known until then.
-        """
+        """True if and only if table uses longtable environment."""
         return self.row > 30 or 'longtable' in self.classes
 
     def get_table_type(self) -> str:
         """Returns the LaTeX environment name for the table.
 
-        It is used at time of ``depart_table()`` and again via ``get_colspec()``.
         The class currently supports:
 
         * longtable
         * tabular
         * tabulary
         """
-        if self.is_longtable() and not self.is_nested:
+        if self.is_longtable():
             return 'longtable'
         elif self.has_verbatim:
             return 'tabular'
         elif self.colspec:
-            # tabulary complains (only a LaTeX warning) if none of its column
-            # types is used.  The next test will have false positive from
-            # syntax such as >{\RaggedRight} but it will catch *{3}{J} which
-            # does require tabulary and would crash tabular
-            # It is user responsibility not to use a tabulary column type for
-            # a column having a problematic cell.
-            if any(c in 'LRCJT' for c in self.colspec):
-                return 'tabulary'
-            else:
-                return 'tabular'
-        elif self.has_problematic or (
-            self.colwidths and 'colwidths-given' in self.classes
-        ):
+            return 'tabulary'
+        elif self.has_problematic or (self.colwidths and 'colwidths-given' in self.classes):
             return 'tabular'
         else:
-            # A nested tabulary in a longtable can not use any \hline's,
-            # i.e. it can not use "booktabs" or "standard" styles (due to a
-            # LaTeX upstream bug we do not try to solve).  But we can't know
-            # here if it ends up in a tabular or longtable.  So it is via
-            # LaTeX macros inserted by the tabulary template that the problem
-            # will be solved.
             return 'tabulary'
 
     def get_colspec(self) -> str:
-        r"""Returns a column spec of table.
+        """Returns a column spec of table.
 
         This is what LaTeX calls the 'preamble argument' of the used table environment.
 
-        .. note::
-
-           This is used by the template renderer at time of depart_table().
-           The ``\\X`` and ``T`` column type specifiers are defined in
-           ``sphinxlatextables.sty``.
+        .. note:: the ``\\X`` and ``T`` column type specifiers are defined in ``sphinx.sty``.
         """
         if self.colspec:
             return self.colspec
-
-        _colsep = self.colsep
-        assert _colsep is not None
-        if self.colwidths and 'colwidths-given' in self.classes:
+        elif self.colwidths and 'colwidths-given' in self.classes:
             total = sum(self.colwidths)
-            colspecs = [r'\X{%d}{%d}' % (width, total) for width in self.colwidths]
-            return f'{{{_colsep}{_colsep.join(colspecs)}{_colsep}}}' + CR
+            colspecs = ['\\X{%d}{%d}' % (width, total) for width in self.colwidths]
+            return '{|%s|}\n' % '|'.join(colspecs)
         elif self.has_problematic:
-            return (
-                r'{%s*{%d}{\X{1}{%d}%s}}'
-                % (_colsep, self.colcount, self.colcount, _colsep)
-                + CR
-            )
+            return '{|*{%d}{\\X{1}{%d}|}}\n' % (self.colcount, self.colcount)
         elif self.get_table_type() == 'tabulary':
             # sphinx.sty sets T to be J by default.
-            return '{' + _colsep + (('T' + _colsep) * self.colcount) + '}' + CR
+            return '{|' + ('T|' * self.colcount) + '}\n'
+        elif self.has_oldproblematic:
+            return '{|*{%d}{\\X{1}{%d}|}}\n' % (self.colcount, self.colcount)
         else:
-            return '{' + _colsep + (('l' + _colsep) * self.colcount) + '}' + CR
+            return '{|' + ('l|' * self.colcount) + '}\n'
 
     def add_cell(self, height: int, width: int) -> None:
         """Adds a new cell to a table.
@@ -234,14 +187,10 @@ class Table:
         self.cell_id += 1
         for col in range(width):
             for row in range(height):
-                assert self.cells[self.row + row, self.col + col] == 0
-                self.cells[self.row + row, self.col + col] = self.cell_id
+                assert self.cells[(self.row + row, self.col + col)] == 0
+                self.cells[(self.row + row, self.col + col)] = self.cell_id
 
-    def cell(
-        self,
-        row: int | None = None,
-        col: int | None = None,
-    ) -> TableCell | None:
+    def cell(self, row: int = None, col: int = None) -> "TableCell":
         """Returns a cell object (i.e. rectangular area) containing given position.
 
         If no option arguments: ``row`` or ``col`` are given, the current position;
@@ -258,36 +207,36 @@ class Table:
 
 
 class TableCell:
-    """Data of a cell in a table."""
+    """A cell data of tables."""
 
     def __init__(self, table: Table, row: int, col: int) -> None:
-        if table.cells[row, col] == 0:
+        if table.cells[(row, col)] == 0:
             raise IndexError
 
         self.table = table
-        self.cell_id = table.cells[row, col]
+        self.cell_id = table.cells[(row, col)]
         self.row = row
         self.col = col
 
         # adjust position for multirow/multicol cell
-        while table.cells[self.row - 1, self.col] == self.cell_id:
+        while table.cells[(self.row - 1, self.col)] == self.cell_id:
             self.row -= 1
-        while table.cells[self.row, self.col - 1] == self.cell_id:
+        while table.cells[(self.row, self.col - 1)] == self.cell_id:
             self.col -= 1
 
     @property
     def width(self) -> int:
-        """The cell width."""
+        """Returns the cell width."""
         width = 0
-        while self.table.cells[self.row, self.col + width] == self.cell_id:
+        while self.table.cells[(self.row, self.col + width)] == self.cell_id:
             width += 1
         return width
 
     @property
     def height(self) -> int:
-        """The cell height."""
+        """Returns the cell height."""
         height = 0
-        while self.table.cells[self.row + height, self.col] == self.cell_id:
+        while self.table.cells[(self.row + height, self.col)] == self.cell_id:
             height += 1
         return height
 
@@ -299,9 +248,6 @@ def escape_abbr(text: str) -> str:
 
 def rstdim_to_latexdim(width_str: str, scale: int = 100) -> str:
     """Convert `width_str` with rst length to LaTeX length."""
-    # MEMO: the percent unit is interpreted here as a percentage
-    # of \linewidth.  Let's keep in mind though that \linewidth
-    # is dynamic in LaTeX, e.g. it is smaller in lists.
     match = re.match(r'^(\d*\.?\d*)\s*(\S*)$', width_str)
     if not match:
         raise ValueError
@@ -309,54 +255,53 @@ def rstdim_to_latexdim(width_str: str, scale: int = 100) -> str:
     amount, unit = match.groups()[:2]
     if scale == 100:
         float(amount)  # validate amount is float
-        if unit in {'', 'px'}:
-            res = r'%s\sphinxpxdimen' % amount
+        if unit in ('', "px"):
+            res = "%s\\sphinxpxdimen" % amount
         elif unit == 'pt':
             res = '%sbp' % amount  # convert to 'bp'
-        elif unit == '%':
-            res = r'%.3f\linewidth' % (float(amount) / 100.0)
-        elif unit in {'ch', 'rem', 'vw', 'vh', 'vmin', 'vmax', 'Q'}:
-            res = rf'{amount}\sphinx{unit}dimen'
+        elif unit == "%":
+            res = "%.3f\\linewidth" % (float(amount) / 100.0)
     else:
         amount_float = float(amount) * scale / 100.0
-        if unit in {'', 'px'}:
-            res = r'%.5f\sphinxpxdimen' % amount_float
+        if unit in ('', "px"):
+            res = "%.5f\\sphinxpxdimen" % amount_float
         elif unit == 'pt':
             res = '%.5fbp' % amount_float
-        elif unit == '%':
-            res = r'%.5f\linewidth' % (amount_float / 100.0)
-        elif unit in {'ch', 'rem', 'vw', 'vh', 'vmin', 'vmax', 'Q'}:
-            res = rf'{amount_float:.5f}\sphinx{unit}dimen'
+        elif unit == "%":
+            res = "%.5f\\linewidth" % (amount_float / 100.0)
         else:
-            res = f'{amount_float:.5f}{unit}'
-    # Those further units are passed through and accepted "as is" by TeX:
-    # em and ex (both font dependent), bp, cm, mm, in, and pc.
-    # Non-CSS units (TeX only presumably) are cc, nc, dd, nd, and sp.
+            res = "%.5f%s" % (amount_float, unit)
     return res
 
 
 class LaTeXTranslator(SphinxTranslator):
-    builder: LaTeXBuilder
+    builder = None  # type: LaTeXBuilder
 
     secnumdepth = 2  # legacy sphinxhowto.cls uses this, whereas article.cls
     # default is originally 3. For book/report, 2 is already LaTeX default.
     ignore_missing_images = False
 
-    def __init__(
-        self, document: nodes.document, builder: LaTeXBuilder, theme: Theme
-    ) -> None:
+    # sphinx specific document classes
+    docclasses = ('howto', 'manual')
+
+    def __init__(self, document: nodes.document, builder: "LaTeXBuilder",
+                 theme: "Theme" = None) -> None:
         super().__init__(document, builder)
-        self.body: list[str] = []
+        self.body = []  # type: List[str]
         self.theme = theme
+
+        if theme is None:
+            warnings.warn('LaTeXTranslator now takes 3rd argument; "theme".',
+                          RemovedInSphinx50Warning, stacklevel=2)
 
         # flags
         self.in_title = 0
-        self.in_production_list = False
+        self.in_production_list = 0
         self.in_footnote = 0
         self.in_caption = 0
         self.in_term = 0
+        self.needs_linetrimming = 0
         self.in_minipage = 0
-        # only used by figure inside an admonition
         self.no_latex_floats = 0
         self.first_document = 1
         self.this_is_the_title = 1
@@ -364,7 +309,6 @@ class LaTeXTranslator(SphinxTranslator):
         self.in_parsed_literal = 0
         self.compact_list = 0
         self.first_param = 0
-        self.in_desc_signature = False
 
         sphinxpkgoptions = []
 
@@ -372,71 +316,77 @@ class LaTeXTranslator(SphinxTranslator):
         self.elements = self.builder.context.copy()
 
         # initial section names
-        self.sectionnames = LATEXSECTIONNAMES.copy()
-        if self.theme.toplevel_sectioning == 'section':
-            self.sectionnames.remove('chapter')
+        self.sectionnames = LATEXSECTIONNAMES[:]
+
+        if self.theme:
+            # new style: control sectioning via theme's setting
+            #
+            # .. note:: template variables(elements) are already assigned in builder
+            docclass = self.theme.docclass
+            if self.theme.toplevel_sectioning == 'section':
+                self.sectionnames.remove('chapter')
+        else:
+            # old style: sectioning control is hard-coded
+            # but some have other interface in config file
+            self.elements['wrapperclass'] = self.format_docclass(self.settings.docclass)
+
+            # we assume LaTeX class provides \chapter command except in case
+            # of non-Japanese 'howto' case
+            if document.get('docclass') == 'howto':
+                docclass = self.config.latex_docclass.get('howto', 'article')
+                if docclass[0] == 'j':  # Japanese class...
+                    pass
+                else:
+                    self.sectionnames.remove('chapter')
+            else:
+                docclass = self.config.latex_docclass.get('manual', 'report')
+            self.elements['docclass'] = docclass
 
         # determine top section level
         self.top_sectionlevel = 1
         if self.config.latex_toplevel_sectioning:
             try:
-                self.top_sectionlevel = self.sectionnames.index(
-                    self.config.latex_toplevel_sectioning
-                )
+                self.top_sectionlevel = \
+                    self.sectionnames.index(self.config.latex_toplevel_sectioning)
             except ValueError:
-                logger.warning(
-                    __('unknown %r toplevel_sectioning for class %r'),
-                    self.config.latex_toplevel_sectioning,
-                    self.theme.docclass,
-                )
+                logger.warning(__('unknown %r toplevel_sectioning for class %r') %
+                               (self.config.latex_toplevel_sectioning, docclass))
 
         if self.config.numfig:
             self.numfig_secnum_depth = self.config.numfig_secnum_depth
             if self.numfig_secnum_depth > 0:  # default is 1
                 # numfig_secnum_depth as passed to sphinx.sty indices same names as in
                 # LATEXSECTIONNAMES but with -1 for part, 0 for chapter, 1 for section...
-                if (
-                    len(self.sectionnames) < len(LATEXSECTIONNAMES)
-                    and self.top_sectionlevel > 0
-                ):
+                if len(self.sectionnames) < len(LATEXSECTIONNAMES) and \
+                   self.top_sectionlevel > 0:
                     self.numfig_secnum_depth += self.top_sectionlevel
                 else:
                     self.numfig_secnum_depth += self.top_sectionlevel - 1
                 # this (minus one) will serve as minimum to LaTeX's secnumdepth
-                self.numfig_secnum_depth = min(
-                    self.numfig_secnum_depth, len(LATEXSECTIONNAMES) - 1
-                )
+                self.numfig_secnum_depth = min(self.numfig_secnum_depth,
+                                               len(LATEXSECTIONNAMES) - 1)
                 # if passed key value is < 1 LaTeX will act as if 0; see sphinx.sty
                 sphinxpkgoptions.append('numfigreset=%s' % self.numfig_secnum_depth)
             else:
                 sphinxpkgoptions.append('nonumfigreset')
 
         if self.config.numfig and self.config.math_numfig:
-            sphinxpkgoptions.extend([
-                'mathnumfig',
-                'mathnumsep={%s}' % self.config.math_numsep,
-            ])
+            sphinxpkgoptions.append('mathnumfig')
 
-        if (
-            self.config.language not in {'en', 'ja'}
-            and 'fncychap' not in self.config.latex_elements
-        ):
+        if (self.config.language not in {None, 'en', 'ja'} and
+                'fncychap' not in self.config.latex_elements):
             # use Sonny style if any language specified (except English)
-            self.elements['fncychap'] = (
-                r'\usepackage[Sonny]{fncychap}'
-                + CR
-                + r'\ChNameVar{\Large\normalfont\sffamily}'
-                + CR
-                + r'\ChTitleVar{\Large\normalfont\sffamily}'
-            )
+            self.elements['fncychap'] = ('\\usepackage[Sonny]{fncychap}\n'
+                                         '\\ChNameVar{\\Large\\normalfont'
+                                         '\\sffamily}\n\\ChTitleVar{\\Large'
+                                         '\\normalfont\\sffamily}')
 
         self.babel = self.builder.babel
-        if not self.babel.is_supported_language():
+        if self.config.language and not self.babel.is_supported_language():
             # emit warning if specified language is invalid
             # (only emitting, nothing changed to processing)
-            logger.warning(
-                __('no Babel option known for language %r'), self.config.language
-            )
+            logger.warning(__('no Babel option known for language %r'),
+                           self.config.language)
 
         minsecnumdepth = self.secnumdepth  # 2 from legacy sphinx manual/howto
         if self.document.get('tocdepth'):
@@ -447,185 +397,166 @@ class LaTeXTranslator(SphinxTranslator):
             #   tocdepth =  2: show parts, chapters, sections and subsections
             #   ...
             tocdepth = self.document.get('tocdepth', 999) + self.top_sectionlevel - 2
-            if (
-                len(self.sectionnames) < len(LATEXSECTIONNAMES)
-                and self.top_sectionlevel > 0
-            ):
+            if len(self.sectionnames) < len(LATEXSECTIONNAMES) and \
+               self.top_sectionlevel > 0:
                 tocdepth += 1  # because top_sectionlevel is shifted by -1
             if tocdepth > len(LATEXSECTIONNAMES) - 2:  # default is 5 <-> subparagraph
                 logger.warning(__('too large :maxdepth:, ignored.'))
                 tocdepth = len(LATEXSECTIONNAMES) - 2
 
-            self.elements['tocdepth'] = r'\setcounter{tocdepth}{%d}' % tocdepth
+            self.elements['tocdepth'] = '\\setcounter{tocdepth}{%d}' % tocdepth
             minsecnumdepth = max(minsecnumdepth, tocdepth)
 
         if self.config.numfig and (self.config.numfig_secnum_depth > 0):
             minsecnumdepth = max(minsecnumdepth, self.numfig_secnum_depth - 1)
 
         if minsecnumdepth > self.secnumdepth:
-            self.elements['secnumdepth'] = (
-                r'\setcounter{secnumdepth}{%d}' % minsecnumdepth
-            )
+            self.elements['secnumdepth'] = '\\setcounter{secnumdepth}{%d}' %\
+                                           minsecnumdepth
 
         contentsname = document.get('contentsname')
         if contentsname:
-            self.elements['contentsname'] = self.babel_renewcommand(
-                r'\contentsname', contentsname
-            )
+            self.elements['contentsname'] = self.babel_renewcommand('\\contentsname',
+                                                                    contentsname)
 
         if self.elements['maxlistdepth']:
             sphinxpkgoptions.append('maxlistdepth=%s' % self.elements['maxlistdepth'])
         if sphinxpkgoptions:
             self.elements['sphinxpkgoptions'] = '[,%s]' % ','.join(sphinxpkgoptions)
         if self.elements['sphinxsetup']:
-            self.elements['sphinxsetup'] = (
-                r'\sphinxsetup{%s}' % self.elements['sphinxsetup']
-            )
+            self.elements['sphinxsetup'] = ('\\sphinxsetup{%s}' %
+                                            self.elements['sphinxsetup'])
         if self.elements['extraclassoptions']:
-            self.elements['classoptions'] += ',' + self.elements['extraclassoptions']
+            self.elements['classoptions'] += ',' + \
+                                             self.elements['extraclassoptions']
 
-        self.highlighter = highlighting.PygmentsBridge(
-            'latex', self.config.pygments_style, latex_engine=self.config.latex_engine
-        )
-        self.context: list[Any] = []
-        self.descstack: list[str] = []
-        self.tables: list[Table] = []
-        self.next_table_colspec: str | None = None
-        self.bodystack: list[list[str]] = []
-        self.footnote_restricted: Element | None = None
-        self.pending_footnotes: list[nodes.footnote_reference] = []
-        self.curfilestack: list[str] = []
-        self.handled_abbrs: set[str] = set()
+        self.highlighter = highlighting.PygmentsBridge('latex', self.config.pygments_style,
+                                                       latex_engine=self.config.latex_engine)
+        self.context = []                   # type: List[Any]
+        self.descstack = []                 # type: List[str]
+        self.tables = []                    # type: List[Table]
+        self.next_table_colspec = None      # type: str
+        self.bodystack = []                 # type: List[List[str]]
+        self.footnote_restricted = None     # type: nodes.Element
+        self.pending_footnotes = []         # type: List[nodes.footnote_reference]
+        self.curfilestack = []              # type: List[str]
+        self.handled_abbrs = set()          # type: Set[str]
 
-    def pushbody(self, newbody: list[str]) -> None:
+    def pushbody(self, newbody: List[str]) -> None:
         self.bodystack.append(self.body)
         self.body = newbody
 
-    def popbody(self) -> list[str]:
+    def popbody(self) -> List[str]:
         body = self.body
         self.body = self.bodystack.pop()
         return body
 
+    def format_docclass(self, docclass: str) -> str:
+        """ prepends prefix to sphinx document classes
+        """
+        warnings.warn('LaTeXWriter.format_docclass() is deprecated.',
+                      RemovedInSphinx50Warning, stacklevel=2)
+        if docclass in self.docclasses:
+            docclass = 'sphinx' + docclass
+        return docclass
+
     def astext(self) -> str:
         self.elements.update({
             'body': ''.join(self.body),
-            'indices': self.generate_indices(),
+            'indices': self.generate_indices()
         })
-        return self.render('latex.tex.jinja', self.elements)
+        return self.render('latex.tex_t', self.elements)
 
     def hypertarget(self, id: str, withdoc: bool = True, anchor: bool = True) -> str:
         if withdoc:
             id = self.curfilestack[-1] + ':' + id
-        escaped_id = self.idescape(id)
-        return (r'\phantomsection' if anchor else '') + r'\label{%s}' % escaped_id
+        return ('\\phantomsection' if anchor else '') + \
+            '\\label{%s}' % self.idescape(id)
 
     def hypertarget_to(self, node: Element, anchor: bool = False) -> str:
-        labels = ''.join(
-            self.hypertarget(node_id, anchor=False) for node_id in node['ids']
-        )
+        labels = ''.join(self.hypertarget(node_id, anchor=False) for node_id in node['ids'])
         if anchor:
             return r'\phantomsection' + labels
         else:
             return labels
 
     def hyperlink(self, id: str) -> str:
-        return r'{\hyperref[%s]{' % self.idescape(id)
+        return '{\\hyperref[%s]{' % self.idescape(id)
 
     def hyperpageref(self, id: str) -> str:
-        return r'\autopageref*{%s}' % self.idescape(id)
+        return '\\autopageref*{%s}' % self.idescape(id)
 
     def escape(self, s: str) -> str:
         return texescape.escape(s, self.config.latex_engine)
 
     def idescape(self, id: str) -> str:
-        id = str(id).translate(tex_replace_map)
-        id = id.encode('ascii', 'backslashreplace').decode('ascii')
-        return r'\detokenize{%s}' % id.replace('\\', '_')
+        return '\\detokenize{%s}' % str(id).translate(tex_replace_map).\
+            encode('ascii', 'backslashreplace').decode('ascii').\
+            replace('\\', '_')
 
     def babel_renewcommand(self, command: str, definition: str) -> str:
         if self.elements['multilingual']:
-            prefix = r'\addto\captions%s{' % self.babel.get_language()
+            prefix = '\\addto\\captions%s{' % self.babel.get_language()
             suffix = '}'
         else:  # babel is disabled (mainly for Japanese environment)
             prefix = ''
             suffix = ''
 
-        return rf'{prefix}\renewcommand{{{command}}}{{{definition}}}{suffix}' + CR
+        return ('%s\\renewcommand{%s}{%s}%s\n' % (prefix, command, definition, suffix))
 
     def generate_indices(self) -> str:
-        def generate(
-            content: list[tuple[str, list[IndexEntry]]], collapsed: bool
-        ) -> None:
-            ret.append(r'\begin{sphinxtheindex}' + CR)
-            ret.append(r'\let\bigletter\sphinxstyleindexlettergroup' + CR)
+        def generate(content: List[Tuple[str, List[IndexEntry]]], collapsed: bool) -> None:
+            ret.append('\\begin{sphinxtheindex}\n')
+            ret.append('\\let\\bigletter\\sphinxstyleindexlettergroup\n')
             for i, (letter, entries) in enumerate(content):
                 if i > 0:
-                    ret.append(r'\indexspace' + CR)
-                ret.append(r'\bigletter{%s}' % self.escape(letter) + CR)
+                    ret.append('\\indexspace\n')
+                ret.append('\\bigletter{%s}\n' % self.escape(letter))
                 for entry in entries:
                     if not entry[3]:
                         continue
-                    ret.append(
-                        r'\item\relax\sphinxstyleindexentry{%s}' % self.encode(entry[0])
-                    )
+                    ret.append('\\item\\relax\\sphinxstyleindexentry{%s}' %
+                               self.encode(entry[0]))
                     if entry[4]:
                         # add "extra" info
-                        ret.append(
-                            r'\sphinxstyleindexextra{%s}' % self.encode(entry[4])
-                        )
-                    ret.append(
-                        r'\sphinxstyleindexpageref{%s:%s}'
-                        % (entry[2], self.idescape(entry[3]))
-                        + CR
-                    )
-            ret.append(r'\end{sphinxtheindex}' + CR)
+                        ret.append('\\sphinxstyleindexextra{%s}' % self.encode(entry[4]))
+                    ret.append('\\sphinxstyleindexpageref{%s:%s}\n' %
+                               (entry[2], self.idescape(entry[3])))
+            ret.append('\\end{sphinxtheindex}\n')
 
         ret = []
         # latex_domain_indices can be False/True or a list of index names
-        if indices_config := self.config.latex_domain_indices:
-            if not isinstance(indices_config, bool):
-                indices_config = frozenset(indices_config)
-            for domain in self._domains.sorted():
-                for index_cls in domain.indices:
-                    index_name = f'{domain.name}-{index_cls.name}'
-                    if (
-                        not isinstance(indices_config, bool)
-                        and index_name not in indices_config
-                    ):
+        indices_config = self.builder.config.latex_domain_indices
+        if indices_config:
+            for domain in self.builder.env.domains.values():
+                for indexcls in domain.indices:
+                    indexname = '%s-%s' % (domain.name, indexcls.name)
+                    if isinstance(indices_config, list):
+                        if indexname not in indices_config:
+                            continue
+                    content, collapsed = indexcls(domain).generate(
+                        self.builder.docnames)
+                    if not content:
                         continue
-                    content, collapsed = index_cls(domain).generate(
-                        self.builder.docnames
-                    )
-                    if content:
-                        ret.append(
-                            r'\renewcommand{\indexname}{%s}' % index_cls.localname + CR
-                        )
-                        generate(content, collapsed)
+                    ret.append('\\renewcommand{\\indexname}{%s}\n' %
+                               indexcls.localname)
+                    generate(content, collapsed)
 
         return ''.join(ret)
 
-    def render(self, template_name: str, variables: dict[str, Any]) -> str:
+    def render(self, template_name: str, variables: Dict) -> str:
         renderer = LaTeXRenderer(latex_engine=self.config.latex_engine)
-        for template_dir in self.config.templates_path:
-            template = self.builder.confdir / template_dir / template_name
-            if template.exists():
-                return renderer.render(str(template), variables)
-            elif template.suffix == '.jinja':
-                legacy_template_name = template.name.removesuffix('.jinja') + '_t'
-                legacy_template = template.with_name(legacy_template_name)
-                if legacy_template.exists():
-                    logger.warning(
-                        __('template %s not found; loading from legacy %s instead'),
-                        template_name,
-                        legacy_template,
-                    )
-                    return renderer.render(str(legacy_template), variables)
+        for template_dir in self.builder.config.templates_path:
+            template = path.join(self.builder.confdir, template_dir,
+                                 template_name)
+            if path.exists(template):
+                return renderer.render(template, variables)
 
         return renderer.render(template_name, variables)
 
     @property
-    def table(self) -> Table | None:
-        """The current table."""
+    def table(self) -> Table:
+        """Get current table."""
         if self.tables:
             return self.tables[-1]
         else:
@@ -638,7 +569,7 @@ class LaTeXTranslator(SphinxTranslator):
             self.first_document = 0
         elif self.first_document == 0:
             # ... and all others are the appendices
-            self.body.append(CR + r'\appendix' + CR)
+            self.body.append('\n\\appendix\n')
             self.first_document = -1
         if 'docname' in node:
             self.body.append(self.hypertarget(':doc'))
@@ -650,7 +581,6 @@ class LaTeXTranslator(SphinxTranslator):
 
     def visit_start_of_file(self, node: Element) -> None:
         self.curfilestack.append(node['docname'])
-        self.body.append(CR + r'\sphinxstepscope' + CR)
 
     def depart_start_of_file(self, node: Element) -> None:
         self.curfilestack.pop()
@@ -658,10 +588,11 @@ class LaTeXTranslator(SphinxTranslator):
     def visit_section(self, node: Element) -> None:
         if not self.this_is_the_title:
             self.sectionlevel += 1
-        self.body.append(BLANKLINE)
+        self.body.append('\n\n')
 
     def depart_section(self, node: Element) -> None:
-        self.sectionlevel = max(self.sectionlevel - 1, self.top_sectionlevel - 1)
+        self.sectionlevel = max(self.sectionlevel - 1,
+                                self.top_sectionlevel - 1)
 
     def visit_problematic(self, node: Element) -> None:
         self.body.append(r'{\color{red}\bfseries{}')
@@ -670,23 +601,13 @@ class LaTeXTranslator(SphinxTranslator):
         self.body.append('}')
 
     def visit_topic(self, node: Element) -> None:
-        self.in_minipage += 1
-        if 'contents' in node.get('classes', []):
-            self.body.append(CR + r'\begin{sphinxcontents}' + CR)
-            self.context.append(r'\end{sphinxcontents}' + CR)
-        else:
-            self.body.append(CR + r'\begin{sphinxtopic}' + CR)
-            self.context.append(r'\end{sphinxtopic}' + CR)
+        self.in_minipage = 1
+        self.body.append('\n\\begin{sphinxShadowBox}\n')
 
     def depart_topic(self, node: Element) -> None:
-        self.in_minipage -= 1
-        self.body.append(self.context.pop())
-
-    def visit_sidebar(self, node: Element) -> None:
-        self.in_minipage += 1
-        self.body.append(CR + r'\begin{sphinxsidebar}' + CR)
-        self.context.append(r'\end{sphinxsidebar}' + CR)
-
+        self.in_minipage = 0
+        self.body.append('\\end{sphinxShadowBox}\n')
+    visit_sidebar = visit_topic
     depart_sidebar = depart_topic
 
     def visit_glossary(self, node: Element) -> None:
@@ -696,22 +617,23 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def visit_productionlist(self, node: Element) -> None:
-        self.body.append(BLANKLINE)
-        self.body.append(r'\begin{productionlist}' + CR)
-        self.in_production_list = True
+        self.body.append('\n\n\\begin{productionlist}\n')
+        self.in_production_list = 1
 
     def depart_productionlist(self, node: Element) -> None:
-        self.in_production_list = False
-        self.body.append(r'\end{productionlist}' + BLANKLINE)
+        self.body.append('\\end{productionlist}\n\n')
+        self.in_production_list = 0
 
     def visit_production(self, node: Element) -> None:
-        # Nothing to do, the productionlist LaTeX environment
-        # is configured to render the nodes line-by-line
-        # But see also visit_literal_strong special clause.
-        pass
+        if node['tokenname']:
+            tn = node['tokenname']
+            self.body.append(self.hypertarget('grammar-token-' + tn))
+            self.body.append('\\production{%s}{' % self.encode(tn))
+        else:
+            self.body.append('\\productioncont{')
 
     def depart_production(self, node: Element) -> None:
-        pass
+        self.body.append('}\n')
 
     def visit_transition(self, node: Element) -> None:
         self.body.append(self.elements['transition'])
@@ -724,214 +646,107 @@ class LaTeXTranslator(SphinxTranslator):
         if isinstance(parent, addnodes.seealso):
             # the environment already handles this
             raise nodes.SkipNode
-        if isinstance(parent, nodes.section):
+        elif isinstance(parent, nodes.section):
             if self.this_is_the_title:
-                if (
-                    len(node.children) != 1
-                    and not isinstance(node.children[0], nodes.Text)
-                ):  # fmt: skip
-                    logger.warning(
-                        __('document title is not a single Text node'), location=node
-                    )
+                if len(node.children) != 1 and not isinstance(node.children[0],
+                                                              nodes.Text):
+                    logger.warning(__('document title is not a single Text node'),
+                                   location=node)
                 if not self.elements['title']:
                     # text needs to be escaped since it is inserted into
                     # the output literally
                     self.elements['title'] = self.escape(node.astext())
                 self.this_is_the_title = 0
                 raise nodes.SkipNode
-            short = ''
-            if any(node.findall(nodes.image)):
-                short = '[%s]' % self.escape(' '.join(clean_astext(node).split()))
-
-            try:
-                self.body.append(rf'\{self.sectionnames[self.sectionlevel]}{short}{{')
-            except IndexError:
-                # just use "subparagraph", it's not numbered anyway
-                self.body.append(rf'\{self.sectionnames[-1]}{short}{{')
-            self.context.append('}' + CR + self.hypertarget_to(node.parent))
-        elif isinstance(parent, nodes.topic):
-            if 'contents' in parent.get('classes', []):
-                self.body.append(r'\sphinxstylecontentstitle{')
             else:
-                self.body.append(r'\sphinxstyletopictitle{')
-            self.context.append('}' + CR)
+                short = ''
+                if node.traverse(nodes.image):
+                    short = ('[%s]' % self.escape(' '.join(clean_astext(node).split())))
+
+                try:
+                    self.body.append(r'\%s%s{' % (self.sectionnames[self.sectionlevel], short))
+                except IndexError:
+                    # just use "subparagraph", it's not numbered anyway
+                    self.body.append(r'\%s%s{' % (self.sectionnames[-1], short))
+                self.context.append('}\n' + self.hypertarget_to(node.parent))
+        elif isinstance(parent, nodes.topic):
+            self.body.append(r'\sphinxstyletopictitle{')
+            self.context.append('}\n')
         elif isinstance(parent, nodes.sidebar):
             self.body.append(r'\sphinxstylesidebartitle{')
-            self.context.append('}' + CR)
+            self.context.append('}\n')
         elif isinstance(parent, nodes.Admonition):
             self.body.append('{')
-            self.context.append('}' + CR)
+            self.context.append('}\n')
         elif isinstance(parent, nodes.table):
             # Redirect body output until title is finished.
             self.pushbody([])
         else:
-            logger.warning(
-                __(
-                    'encountered title node not in section, topic, table, '
-                    'admonition or sidebar'
-                ),
-                location=node,
-            )
-            self.body.append(r'\sphinxstyleothertitle{')
-            self.context.append('}' + CR)
+            logger.warning(__('encountered title node not in section, topic, table, '
+                              'admonition or sidebar'),
+                           location=node)
+            self.body.append('\\sphinxstyleothertitle{')
+            self.context.append('}\n')
         self.in_title = 1
 
     def depart_title(self, node: Element) -> None:
         self.in_title = 0
         if isinstance(node.parent, nodes.table):
-            assert self.table is not None
             self.table.caption = self.popbody()
         else:
             self.body.append(self.context.pop())
 
     def visit_subtitle(self, node: Element) -> None:
         if isinstance(node.parent, nodes.sidebar):
-            self.body.append(r'\sphinxstylesidebarsubtitle{')
-            self.context.append('}' + CR)
+            self.body.append('\\sphinxstylesidebarsubtitle{')
+            self.context.append('}\n')
         else:
             self.context.append('')
 
     def depart_subtitle(self, node: Element) -> None:
         self.body.append(self.context.pop())
 
-    #############################################################
-    # Domain-specific object descriptions
-    #############################################################
-
-    # Top-level nodes for descriptions
-    ##################################
-
     def visit_desc(self, node: Element) -> None:
-        if self.config.latex_show_urls == 'footnote':
-            self.body.append(BLANKLINE)
-            self.body.append(r'\begin{savenotes}\begin{fulllineitems}' + CR)
-        else:
-            self.body.append(BLANKLINE)
-            self.body.append(r'\begin{fulllineitems}' + CR)
+        self.body.append('\n\n\\begin{fulllineitems}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_desc(self, node: Element) -> None:
-        if self.in_desc_signature:
-            self.body.append(CR + r'\pysigstopsignatures')
-            self.in_desc_signature = False
-        if self.config.latex_show_urls == 'footnote':
-            self.body.append(CR + r'\end{fulllineitems}\end{savenotes}' + BLANKLINE)
-        else:
-            self.body.append(CR + r'\end{fulllineitems}' + BLANKLINE)
+        self.body.append('\n\\end{fulllineitems}\n\n')
 
     def _visit_signature_line(self, node: Element) -> None:
-        def next_sibling(e: Node) -> Node | None:
-            try:
-                return e.parent[e.parent.index(e) + 1]
-            except (AttributeError, IndexError):
-                return None
-
-        def has_multi_line(e: Element) -> bool:
-            return e.get('multi_line_parameter_list')
-
-        self.has_tp_list = False
-        self.orphan_tp_list = False
-
         for child in node:
-            if isinstance(child, addnodes.desc_type_parameter_list):
-                self.has_tp_list = True
-                multi_tp_list = has_multi_line(child)
-                arglist = next_sibling(child)
-                if isinstance(arglist, addnodes.desc_parameterlist):
-                    # tp_list + arglist: \macro{name}{tp_list}{arglist}{retann}
-                    multi_arglist = has_multi_line(arglist)
-                else:
-                    # orphan tp_list:    \macro{name}{tp_list}{}{retann}
-                    # see: https://github.com/sphinx-doc/sphinx/issues/12543
-                    self.orphan_tp_list = True
-                    multi_arglist = False
-
-                if multi_tp_list:
-                    if multi_arglist:
-                        self.body.append(
-                            CR
-                            + r'\pysigwithonelineperargwithonelinepertparg'
-                            + CR
-                            + '{'
-                        )
-                    else:
-                        self.body.append(
-                            CR + r'\pysiglinewithargsretwithonelinepertparg' + CR + '{'
-                        )
-                else:
-                    if multi_arglist:
-                        self.body.append(
-                            CR + r'\pysigwithonelineperargwithtypelist' + CR + '{'
-                        )
-                    else:
-                        self.body.append(
-                            CR + r'\pysiglinewithargsretwithtypelist' + CR + '{'
-                        )
-                break
-
             if isinstance(child, addnodes.desc_parameterlist):
-                # arglist only: \macro{name}{arglist}{retann}
-                if has_multi_line(child):
-                    self.body.append(CR + r'\pysigwithonelineperarg' + CR + '{')
-                else:
-                    self.body.append(CR + r'\pysiglinewithargsret' + CR + '{')
+                self.body.append(r'\pysiglinewithargsret{')
                 break
         else:
-            # no tp_list, no arglist: \macro{name}
-            self.body.append(CR + r'\pysigline' + CR + '{')
+            self.body.append(r'\pysigline{')
 
     def _depart_signature_line(self, node: Element) -> None:
         self.body.append('}')
 
     def visit_desc_signature(self, node: Element) -> None:
-        hyper = ''
         if node.parent['objtype'] != 'describe' and node['ids']:
-            for id in node['ids']:
-                hyper += self.hypertarget(id)
+            hyper = self.hypertarget(node['ids'][0])
+        else:
+            hyper = ''
         self.body.append(hyper)
-        if not self.in_desc_signature:
-            self.in_desc_signature = True
-            self.body.append(CR + r'\pysigstartsignatures')
         if not node.get('is_multiline'):
             self._visit_signature_line(node)
         else:
-            self.body.append(CR + r'\pysigstartmultiline')
+            self.body.append('%\n\\pysigstartmultiline\n')
 
     def depart_desc_signature(self, node: Element) -> None:
         if not node.get('is_multiline'):
             self._depart_signature_line(node)
         else:
-            self.body.append(CR + r'\pysigstopmultiline')
+            self.body.append('%\n\\pysigstopmultiline')
 
     def visit_desc_signature_line(self, node: Element) -> None:
         self._visit_signature_line(node)
 
     def depart_desc_signature_line(self, node: Element) -> None:
         self._depart_signature_line(node)
-
-    def visit_desc_content(self, node: Element) -> None:
-        assert self.in_desc_signature
-        self.body.append(CR + r'\pysigstopsignatures')
-        self.in_desc_signature = False
-
-    def depart_desc_content(self, node: Element) -> None:
-        pass
-
-    def visit_desc_inline(self, node: Element) -> None:
-        self.body.append(r'\sphinxcode{\sphinxupquote{')
-
-    def depart_desc_inline(self, node: Element) -> None:
-        self.body.append('}}')
-
-    # Nodes for high-level structure in signatures
-    ##############################################
-
-    def visit_desc_name(self, node: Element) -> None:
-        self.body.append(r'\sphinxbfcode{\sphinxupquote{')
-        self.literal_whitespace += 1
-
-    def depart_desc_name(self, node: Element) -> None:
-        self.body.append('}}')
-        self.literal_whitespace -= 1
 
     def visit_desc_addname(self, node: Element) -> None:
         self.body.append(r'\sphinxcode{\sphinxupquote{')
@@ -953,147 +768,40 @@ class LaTeXTranslator(SphinxTranslator):
     def depart_desc_returns(self, node: Element) -> None:
         self.body.append(r'}')
 
-    def _visit_sig_parameter_list(
-        self, node: Element, parameter_group: type[Element]
-    ) -> None:
-        """Visit a signature parameters or type parameters list.
+    def visit_desc_name(self, node: Element) -> None:
+        self.body.append(r'\sphinxbfcode{\sphinxupquote{')
+        self.literal_whitespace += 1
 
-        The *parameter_group* value is the type of a child node acting as a required parameter
-        or as a set of contiguous optional parameters.
-
-        The caller is responsible for closing adding surrounding LaTeX macro argument start
-        and stop tokens.
-        """
-        self.is_first_param = True
-        self.optional_param_level = 0
-        self.params_left_at_level = 0
-        self.param_group_index = 0
-        # Counts as what we call a parameter group either a required parameter, or a
-        # set of contiguous optional ones.
-        self.list_is_required_param = [
-            isinstance(c, parameter_group) for c in node.children
-        ]
-        # How many required parameters are left.
-        self.required_params_left = sum(self.list_is_required_param)
-        self.param_separator = r'\sphinxparamcomma '
-        self.multi_line_parameter_list = node.get('multi_line_parameter_list', False)
-        self.trailing_comma = node.get('multi_line_trailing_comma', False)
+    def depart_desc_name(self, node: Element) -> None:
+        self.body.append('}}')
+        self.literal_whitespace -= 1
 
     def visit_desc_parameterlist(self, node: Element) -> None:
-        if self.has_tp_list:
-            if self.orphan_tp_list:
-                # close type parameters list (#2)
-                self.body.append('}' + CR + '{')
-                # empty parameters list argument (#3)
-                return
-        else:
-            # close name argument (#1), open parameters list argument (#2)
-            self.body.append('}' + CR + '{')
-        self._visit_sig_parameter_list(node, addnodes.desc_parameter)
+        # close name, open parameterlist
+        self.body.append('}{')
+        self.first_param = 1
 
     def depart_desc_parameterlist(self, node: Element) -> None:
         # close parameterlist, open return annotation
-        assert not self.orphan_tp_list
-        self.body.append('}' + CR + '{')
-
-    def visit_desc_type_parameter_list(self, node: Element) -> None:
-        # close name argument (#1), open type parameters list argument (#2)
-        self.body.append('}' + CR + '{')
-        self._visit_sig_parameter_list(node, addnodes.desc_type_parameter)
-
-    def depart_desc_type_parameter_list(self, node: Element) -> None:
-        if self.orphan_tp_list:
-            # this node next sibling isn't a desc_parameterlist, there are no parameters:
-            # close the type list, output an empty parameter list, open return annotation.
-            self.body.append('}' + CR + '{}' + CR + '{')
-        else:
-            # close type parameters list, open parameters list argument (#3)
-            self.body.append('}' + CR + '{')
-
-    def _visit_sig_parameter(self, node: Element, parameter_macro: str) -> None:
-        if self.is_first_param:
-            self.is_first_param = False
-        elif not self.multi_line_parameter_list and not self.required_params_left:
-            self.body.append(self.param_separator)
-        if self.optional_param_level == 0:
-            self.required_params_left -= 1
-        else:
-            self.params_left_at_level -= 1
-        if not node.hasattr('noemph'):
-            self.body.append(parameter_macro)
-
-    def _depart_sig_parameter(self, node: Element) -> None:
-        if not node.hasattr('noemph'):
-            self.body.append('}')
-        is_required = self.list_is_required_param[self.param_group_index]
-        if self.multi_line_parameter_list:
-            len_lirp = len(self.list_is_required_param)
-            is_last_group = self.param_group_index + 1 == len_lirp
-            next_is_required = (
-                not is_last_group
-                and self.list_is_required_param[self.param_group_index + 1]
-            )
-            opt_param_left_at_level = self.params_left_at_level > 0
-            if (
-                opt_param_left_at_level
-                or is_required
-                and (next_is_required or self.trailing_comma)
-            ):
-                self.body.append(self.param_separator)
-
-        elif self.required_params_left:
-            self.body.append(self.param_separator)
-
-        if is_required:
-            self.param_group_index += 1
+        self.body.append('}{')
 
     def visit_desc_parameter(self, node: Element) -> None:
-        self._visit_sig_parameter(node, r'\sphinxparam{')
+        if not self.first_param:
+            self.body.append(', ')
+        else:
+            self.first_param = 0
+        if not node.hasattr('noemph'):
+            self.body.append(r'\emph{')
 
     def depart_desc_parameter(self, node: Element) -> None:
-        self._depart_sig_parameter(node)
-
-    def visit_desc_type_parameter(self, node: Element) -> None:
-        self._visit_sig_parameter(node, r'\sphinxtypeparam{')
-
-    def depart_desc_type_parameter(self, node: Element) -> None:
-        self._depart_sig_parameter(node)
+        if not node.hasattr('noemph'):
+            self.body.append('}')
 
     def visit_desc_optional(self, node: Element) -> None:
-        self.params_left_at_level = sum(
-            isinstance(c, addnodes.desc_parameter) for c in node.children
-        )
-        self.optional_param_level += 1
-        self.max_optional_param_level = self.optional_param_level
-        if self.multi_line_parameter_list:
-            if self.is_first_param:
-                self.body.append(r'\sphinxoptional{')
-            elif self.required_params_left:
-                self.body.append(self.param_separator)
-                self.body.append(r'\sphinxoptional{')
-            else:
-                self.body.append(r'\sphinxoptional{')
-                self.body.append(self.param_separator)
-        else:
-            self.body.append(r'\sphinxoptional{')
+        self.body.append(r'\sphinxoptional{')
 
     def depart_desc_optional(self, node: Element) -> None:
-        self.optional_param_level -= 1
-        level = self.optional_param_level
-        if self.multi_line_parameter_list:
-            max_level = self.max_optional_param_level
-            len_lirp = len(self.list_is_required_param)
-            is_last_group = self.param_group_index + 1 == len_lirp
-            # If it's the first time we go down one level, add the separator before the
-            # bracket, except if this is the last parameter and the parameter list
-            # should not feature a trailing comma.
-            if level == max_level - 1 and (
-                not is_last_group or level > 0 or self.trailing_comma
-            ):
-                self.body.append(self.param_separator)
         self.body.append('}')
-        if level == 0:
-            self.param_group_index += 1
 
     def visit_desc_annotation(self, node: Element) -> None:
         self.body.append(r'\sphinxbfcode{\sphinxupquote{')
@@ -1101,64 +809,45 @@ class LaTeXTranslator(SphinxTranslator):
     def depart_desc_annotation(self, node: Element) -> None:
         self.body.append('}}')
 
-    ##############################################
+    def visit_desc_content(self, node: Element) -> None:
+        if node.children and not isinstance(node.children[0], nodes.paragraph):
+            # avoid empty desc environment which causes a formatting bug
+            self.body.append('~')
+
+    def depart_desc_content(self, node: Element) -> None:
+        pass
 
     def visit_seealso(self, node: Element) -> None:
-        self.body.append(BLANKLINE)
-        self.body.append(
-            r'\begin{sphinxseealso}{%s:}' % admonitionlabels['seealso'] + CR
-        )
-        self.no_latex_floats += 1
+        self.body.append('\n\n\\sphinxstrong{%s:}\n\n' % admonitionlabels['seealso'])
 
     def depart_seealso(self, node: Element) -> None:
-        self.body.append(BLANKLINE)
-        self.body.append(r'\end{sphinxseealso}')
-        self.body.append(BLANKLINE)
-        self.no_latex_floats -= 1
+        self.body.append("\n\n")
 
-    def visit_rubric(self, node: nodes.rubric) -> None:
-        if len(node) == 1 and node.astext() in {'Footnotes', _('Footnotes')}:
+    def visit_rubric(self, node: Element) -> None:
+        if len(node) == 1 and node.astext() in ('Footnotes', _('Footnotes')):
             raise nodes.SkipNode
-        tag = 'subsubsection'
-        if 'heading-level' in node:
-            level = node['heading-level']
-            try:
-                tag = self.sectionnames[self.top_sectionlevel - 1 + level]
-            except Exception:
-                logger.warning(
-                    __('unsupported rubric heading level: %s'),
-                    level,
-                    type='latex',
-                    location=node,
-                )
-
-        self.body.append(rf'\{tag}*{{')
-        self.context.append('}' + CR)
+        self.body.append('\\subsubsection*{')
+        self.context.append('}\n')
         self.in_title = 1
 
-    def depart_rubric(self, node: nodes.rubric) -> None:
+    def depart_rubric(self, node: Element) -> None:
         self.in_title = 0
         self.body.append(self.context.pop())
 
     def visit_footnote(self, node: Element) -> None:
         self.in_footnote += 1
-        label = cast('nodes.label', node[0])
+        label = cast(nodes.label, node[0])
         if self.in_parsed_literal:
-            self.body.append(r'\begin{footnote}[%s]' % label.astext())
+            self.body.append('\\begin{footnote}[%s]' % label.astext())
         else:
-            self.body.append('%' + CR)
-            self.body.append(r'\begin{footnote}[%s]' % label.astext())
-        if 'referred' in node:
-            # TODO: in future maybe output a latex macro with backrefs here
-            pass
-        self.body.append(r'\sphinxAtStartFootnote' + CR)
+            self.body.append('%%\n\\begin{footnote}[%s]' % label.astext())
+        self.body.append('\\sphinxAtStartFootnote\n')
 
     def depart_footnote(self, node: Element) -> None:
         if self.in_parsed_literal:
-            self.body.append(r'\end{footnote}')
+            self.body.append('\\end{footnote}')
         else:
-            self.body.append('%' + CR)
-            self.body.append(r'\end{footnote}')
+            self.body.append('%\n\\end{footnote}')
         self.in_footnote -= 1
 
     def visit_label(self, node: Element) -> None:
@@ -1169,93 +858,43 @@ class LaTeXTranslator(SphinxTranslator):
         raise nodes.SkipNode
 
     def visit_table(self, node: Element) -> None:
-        table = Table(node)
-        assert table is not None
-        if len(self.tables) >= 1:
-            table.is_nested = True
-        # TODO: do we want > 2, > 1, or actually nothing here?
-        if len(self.tables) > 2:
-            raise UnsupportedError(
-                '%s:%s: deeply nested tables are not implemented.'
-                % (self.curfilestack[-1], node.line or '')
-            )
-
-        self.tables.append(table)
-        if table.colsep is None:
-            table.colsep = '|' * (
-                'booktabs' not in self.builder.config.latex_table_style
-                and 'borderless' not in self.builder.config.latex_table_style
-            )
-        if self.next_table_colspec:
-            table.colspec = '{%s}' % self.next_table_colspec + CR
-            if '|' in table.colspec:
-                table.styles.append('vlines')
-                table.colsep = '|'
+        if len(self.tables) == 1:
+            if self.table.get_table_type() == 'longtable':
+                raise UnsupportedError(
+                    '%s:%s: longtable does not support nesting a table.' %
+                    (self.curfilestack[-1], node.line or ''))
             else:
-                table.styles.append('novlines')
-                table.colsep = ''
+                # change type of parent table to tabular
+                # see https://groups.google.com/d/msg/sphinx-users/7m3NeOBixeo/9LKP2B4WBQAJ
+                self.table.has_problematic = True
+        elif len(self.tables) > 2:
+            raise UnsupportedError(
+                '%s:%s: deeply nested tables are not implemented.' %
+                (self.curfilestack[-1], node.line or ''))
+
+        self.tables.append(Table(node))
+        if self.next_table_colspec:
+            self.table.colspec = '{%s}\n' % self.next_table_colspec
             if 'colwidths-given' in node.get('classes', []):
-                logger.info(
-                    __(
-                        'both tabularcolumns and :widths: option are given. '
-                        ':widths: is ignored.'
-                    ),
-                    location=node,
-                )
+                logger.info(__('both tabularcolumns and :widths: option are given. '
+                               ':widths: is ignored.'), location=node)
         self.next_table_colspec = None
 
     def depart_table(self, node: Element) -> None:
-        assert self.table is not None
         labels = self.hypertarget_to(node)
         table_type = self.table.get_table_type()
-        if table_type == 'tabulary':
-            if len(self.tables) > 1:
-                # tell parents to not be tabulary
-                for _ in self.tables[:-1]:
-                    _.has_problematic = True
-        else:
-            # We try to catch a tabularcolumns using L, R, J, C, or T.
-            # We can not simply test for presence in the colspec of
-            # one of those letters due to syntax such as >{\RaggedRight}.
-            # The test will not catch *{3}{J} syntax, but it would be
-            # overkill to try to implement LaTeX preamble mini-language.
-            if self.table.colspec:
-                assert len(self.table.colspec) > 2
-                # cf how self.table.colspec got set in visit_table().
-                _colspec_as_given = self.table.colspec[1:-2]
-                _colspec_stripped = re.sub(r'\{.*?\}', '', _colspec_as_given)
-                if any(c in _colspec_stripped for c in 'LRJCT'):
-                    logger.warning(
-                        __(
-                            'colspec %s was given which appears to use '
-                            'tabulary syntax.  But this table can not be '
-                            'rendered as a tabulary; the given colspec will '
-                            'be ignored.'
-                        ),
-                        _colspec_as_given,
-                        type='latex',
-                        location=node,
-                    )
-                    self.table.colspec = ''
-        table = self.render(
-            table_type + '.tex.jinja', {'table': self.table, 'labels': labels}
-        )
-        self.body.append(BLANKLINE)
+        table = self.render(table_type + '.tex_t',
+                            dict(table=self.table, labels=labels))
+        self.body.append("\n\n")
         self.body.append(table)
-        self.body.append(CR)
+        self.body.append("\n")
 
         self.tables.pop()
 
     def visit_colspec(self, node: Element) -> None:
-        assert self.table is not None
         self.table.colcount += 1
         if 'colwidth' in node:
-            if docutils.__version_info__[:2] >= (1, 0):
-                # breaking change in Docutils 1.0
-                # https://sourceforge.net/p/docutils/code/10397
-                self.table.colwidths.append(int(node['colwidth']))
-            else:
-                self.table.colwidths.append(node['colwidth'])
+            self.table.colwidths.append(node['colwidth'])
         if 'stub' in node:
             self.table.stubs.append(self.table.colcount - 1)
 
@@ -1269,202 +908,150 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def visit_thead(self, node: Element) -> None:
-        assert self.table is not None
         # Redirect head output until header is finished.
         self.pushbody(self.table.header)
 
     def depart_thead(self, node: Element) -> None:
-        if self.body and self.body[-1] == r'\sphinxhline':
-            self.body.pop()
         self.popbody()
 
     def visit_tbody(self, node: Element) -> None:
-        assert self.table is not None
         # Redirect body output until table is finished.
         self.pushbody(self.table.body)
 
     def depart_tbody(self, node: Element) -> None:
-        if self.body and self.body[-1] == r'\sphinxhline':
-            self.body.pop()
         self.popbody()
 
     def visit_row(self, node: Element) -> None:
-        assert self.table is not None
         self.table.col = 0
-        _colsep = self.table.colsep
+
         # fill columns if the row starts with the bottom of multirow cell
         while True:
             cell = self.table.cell(self.table.row, self.table.col)
             if cell is None:  # not a bottom of multirow cell
                 break
-            # a bottom of multirow cell
-            self.table.col += cell.width
-            if cell.col:
-                self.body.append('&')
-            if cell.width == 1:
-                # insert suitable strut for equalizing row heights in given multirow
-                self.body.append(r'\sphinxtablestrut{%d}' % cell.cell_id)
-            else:  # use \multicolumn for wide multirow cell
-                left_colsep = _colsep if cell.col == 0 else ''
-                self.body.append(
-                    r'\multicolumn{%d}{%sl%s}{\sphinxtablestrut{%d}}'
-                    % (cell.width, left_colsep, _colsep, cell.cell_id)
-                )
+            else:  # a bottom of multirow cell
+                self.table.col += cell.width
+                if cell.col:
+                    self.body.append('&')
+                if cell.width == 1:
+                    # insert suitable strut for equalizing row heights in given multirow
+                    self.body.append('\\sphinxtablestrut{%d}' % cell.cell_id)
+                else:  # use \multicolumn for wide multirow cell
+                    self.body.append('\\multicolumn{%d}{|l|}'
+                                     '{\\sphinxtablestrut{%d}}' %
+                                     (cell.width, cell.cell_id))
 
     def depart_row(self, node: Element) -> None:
-        assert self.table is not None
+        self.body.append('\\\\\n')
         cells = [self.table.cell(self.table.row, i) for i in range(self.table.colcount)]
-        underlined = [
-            cell.row + cell.height == self.table.row + 1  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
-            for cell in cells
-        ]
+        underlined = [cell.row + cell.height == self.table.row + 1 for cell in cells]
         if all(underlined):
-            self.body.append(r'\\' + CR)
-            self.body.append(r'\sphinxhline')
+            self.body.append('\\hline')
         else:
-            self.body.append(r'\\*' + CR)
             i = 0
             underlined.extend([False])  # sentinel
-            if underlined[0] is False:
-                i = 1
-                while i < self.table.colcount and underlined[i] is False:
-                    if cells[i - 1].cell_id != cells[i].cell_id:  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
-                        self.body.append(r'\sphinxvlinecrossing{%d}' % i)
-                    i += 1
-            while i < self.table.colcount:
-                # each time here underlined[i] is True
-                j = underlined[i:].index(False)
-                self.body.append(r'\sphinxcline{%d-%d}' % (i + 1, i + j))
-                i += j
+            while i < len(underlined):
+                if underlined[i] is True:
+                    j = underlined[i:].index(False)
+                    self.body.append('\\cline{%d-%d}' % (i + 1, i + j))
+                    i += j
                 i += 1
-                while i < self.table.colcount and underlined[i] is False:
-                    if cells[i - 1].cell_id != cells[i].cell_id:  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
-                        self.body.append(r'\sphinxvlinecrossing{%d}' % i)
-                    i += 1
-            self.body.append(r'\sphinxfixclines{%d}' % self.table.colcount)
         self.table.row += 1
 
     def visit_entry(self, node: Element) -> None:
-        assert self.table is not None
         if self.table.col > 0:
             self.body.append('&')
         self.table.add_cell(node.get('morerows', 0) + 1, node.get('morecols', 0) + 1)
         cell = self.table.cell()
-        assert cell is not None
         context = ''
-        _colsep = self.table.colsep
         if cell.width > 1:
-            if self.config.latex_use_latex_multicolumn:
+            if self.builder.config.latex_use_latex_multicolumn:
                 if self.table.col == 0:
-                    self.body.append(
-                        r'\multicolumn{%d}{%sl%s}{%%' % (cell.width, _colsep, _colsep)
-                        + CR
-                    )
+                    self.body.append('\\multicolumn{%d}{|l|}{%%\n' % cell.width)
                 else:
-                    self.body.append(
-                        r'\multicolumn{%d}{l%s}{%%' % (cell.width, _colsep) + CR
-                    )
-                context = '}%' + CR
+                    self.body.append('\\multicolumn{%d}{l|}{%%\n' % cell.width)
+                context = '}%\n'
             else:
-                self.body.append(r'\sphinxstartmulticolumn{%d}%%' % cell.width + CR)
-                context = r'\sphinxstopmulticolumn' + CR
+                self.body.append('\\sphinxstartmulticolumn{%d}%%\n' % cell.width)
+                context = '\\sphinxstopmulticolumn\n'
         if cell.height > 1:
             # \sphinxmultirow 2nd arg "cell_id" will serve as id for LaTeX macros as well
-            self.body.append(
-                r'\sphinxmultirow{%d}{%d}{%%' % (cell.height, cell.cell_id) + CR
-            )
-            context = '}%' + CR + context
-        # 9.0 wraps ALL cells contents in "varwidth".  This fixes a
-        # number of issues and allows more usage of tabulary.
-        #
-        # "varwidth" usage allows a *tight fit* to multiple paragraphs,
-        # line blocks, bullet lists, enumerated lists; it is less
-        # successful at finding a tight fit for object descriptions or
-        # admonitions: the table will then probably occupy full-width, and
-        # columns containing such cells will auto-divide the total width
-        # equally.
-        #
-        # "\sphinxcolwidth" has an appropriate definition in
-        # sphinxlatextables.sty which in particular takes into account
-        # tabulary "two-pass" system.
-        self.body.append(
-            r'\begin{varwidth}[t]{\sphinxcolwidth{%d}{%d}}'
-            % (cell.width, self.table.colcount)
-            + CR
-        )
-        context = r'\sphinxbeforeendvarwidth' + CR + r'\end{varwidth}%' + CR + context
-        if (
-            isinstance(node.parent.parent, nodes.thead)
-            or (cell.col in self.table.stubs)
-        ):  # fmt: skip
-            if (
-                len(node) == 1
-                and isinstance(node[0], nodes.paragraph)
-                and not node.astext()
-            ):
+            self.body.append('\\sphinxmultirow{%d}{%d}{%%\n' % (cell.height, cell.cell_id))
+            context = '}%\n' + context
+        if cell.width > 1 or cell.height > 1:
+            self.body.append('\\begin{varwidth}[t]{\\sphinxcolwidth{%d}{%d}}\n'
+                             % (cell.width, self.table.colcount))
+            context = ('\\par\n\\vskip-\\baselineskip'
+                       '\\vbox{\\hbox{\\strut}}\\end{varwidth}%\n') + context
+            self.needs_linetrimming = 1
+        if len(node.traverse(nodes.paragraph)) >= 2:
+            self.table.has_oldproblematic = True
+        if isinstance(node.parent.parent, nodes.thead) or (cell.col in self.table.stubs):
+            if len(node) == 1 and isinstance(node[0], nodes.paragraph) and node.astext() == '':
                 pass
             else:
-                self.body.append(r'\sphinxstyletheadfamily ')
-        self.pushbody([])
+                self.body.append('\\sphinxstyletheadfamily ')
+        if self.needs_linetrimming:
+            self.pushbody([])
         self.context.append(context)
 
     def depart_entry(self, node: Element) -> None:
-        assert self.table is not None
-        body = self.popbody()
+        if self.needs_linetrimming:
+            self.needs_linetrimming = 0
+            body = self.popbody()
 
-        # Remove empty lines from top of merged cell
-        while body and body[0] == CR:
-            body.pop(0)
-        self.body.extend(body)
+            # Remove empty lines from top of merged cell
+            while body and body[0] == "\n":
+                body.pop(0)
+            self.body.extend(body)
 
         self.body.append(self.context.pop())
 
         cell = self.table.cell()
-        assert cell is not None
         self.table.col += cell.width
-        _colsep = self.table.colsep
 
         # fill columns if next ones are a bottom of wide-multirow cell
         while True:
             nextcell = self.table.cell()
             if nextcell is None:  # not a bottom of multirow cell
                 break
-            # a bottom part of multirow cell
-            self.body.append('&')
-            if nextcell.width == 1:
-                # insert suitable strut for equalizing row heights in multirow
-                # they also serve to clear colour panels which would hide the text
-                self.body.append(r'\sphinxtablestrut{%d}' % nextcell.cell_id)
-            else:
-                # use \multicolumn for not first row of wide multirow cell
-                self.body.append(
-                    r'\multicolumn{%d}{l%s}{\sphinxtablestrut{%d}}'
-                    % (nextcell.width, _colsep, nextcell.cell_id)
-                )
-            self.table.col += nextcell.width
+            else:  # a bottom part of multirow cell
+                self.table.col += nextcell.width
+                self.body.append('&')
+                if nextcell.width == 1:
+                    # insert suitable strut for equalizing row heights in multirow
+                    # they also serve to clear colour panels which would hide the text
+                    self.body.append('\\sphinxtablestrut{%d}' % nextcell.cell_id)
+                else:
+                    # use \multicolumn for wide multirow cell
+                    self.body.append('\\multicolumn{%d}{l|}'
+                                     '{\\sphinxtablestrut{%d}}' %
+                                     (nextcell.width, nextcell.cell_id))
 
     def visit_acks(self, node: Element) -> None:
         # this is a list in the source, but should be rendered as a
         # comma-separated list here
-        bullet_list = cast('nodes.bullet_list', node[0])
-        list_items = cast('Iterable[nodes.list_item]', bullet_list)
-        self.body.append(BLANKLINE)
+        bullet_list = cast(nodes.bullet_list, node[0])
+        list_items = cast(Iterable[nodes.list_item], bullet_list)
+        self.body.append('\n\n')
         self.body.append(', '.join(n.astext() for n in list_items) + '.')
-        self.body.append(BLANKLINE)
+        self.body.append('\n\n')
         raise nodes.SkipNode
 
     def visit_bullet_list(self, node: Element) -> None:
         if not self.compact_list:
-            self.body.append(r'\begin{itemize}' + CR)
+            self.body.append('\\begin{itemize}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_bullet_list(self, node: Element) -> None:
         if not self.compact_list:
-            self.body.append(r'\end{itemize}' + CR)
+            self.body.append('\\end{itemize}\n')
 
     def visit_enumerated_list(self, node: Element) -> None:
         def get_enumtype(node: Element) -> str:
             enumtype = node.get('enumtype', 'arabic')
-            if 'alpha' in enumtype and (node.get('start', 0) + len(node)) > 26:
+            if 'alpha' in enumtype and 26 < node.get('start', 0) + len(node):
                 # fallback to arabic if alphabet counter overflows
                 enumtype = 'arabic'
 
@@ -1478,24 +1065,22 @@ class LaTeXTranslator(SphinxTranslator):
             else:
                 return get_nested_level(node.parent)
 
-        nested_level = get_nested_level(node)
-        enum = f'enum{RomanNumeral(nested_level).to_lowercase()}'
-        enumnext = f'enum{RomanNumeral(nested_level + 1).to_lowercase()}'
+        enum = "enum%s" % toRoman(get_nested_level(node)).lower()
+        enumnext = "enum%s" % toRoman(get_nested_level(node) + 1).lower()
         style = ENUMERATE_LIST_STYLE.get(get_enumtype(node))
         prefix = node.get('prefix', '')
         suffix = node.get('suffix', '.')
 
-        self.body.append(r'\begin{enumerate}' + CR)
-        self.body.append(
-            r'\sphinxsetlistlabels{%s}{%s}{%s}{%s}{%s}%%'
-            % (style, enum, enumnext, prefix, suffix)
-            + CR
-        )
+        self.body.append('\\begin{enumerate}\n')
+        self.body.append('\\sphinxsetlistlabels{%s}{%s}{%s}{%s}{%s}%%\n' %
+                         (style, enum, enumnext, prefix, suffix))
         if 'start' in node:
-            self.body.append(r'\setcounter{%s}{%d}' % (enum, node['start'] - 1) + CR)
+            self.body.append('\\setcounter{%s}{%d}\n' % (enum, node['start'] - 1))
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_enumerated_list(self, node: Element) -> None:
-        self.body.append(r'\end{enumerate}' + CR)
+        self.body.append('\\end{enumerate}\n')
 
     def visit_list_item(self, node: Element) -> None:
         # Append "{}" in case the next character is "[", which would break
@@ -1503,13 +1088,15 @@ class LaTeXTranslator(SphinxTranslator):
         self.body.append(r'\item {} ')
 
     def depart_list_item(self, node: Element) -> None:
-        self.body.append(CR)
+        self.body.append('\n')
 
     def visit_definition_list(self, node: Element) -> None:
-        self.body.append(r'\begin{description}' + CR)
+        self.body.append('\\begin{description}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_definition_list(self, node: Element) -> None:
-        self.body.append(r'\end{description}' + CR)
+        self.body.append('\\end{description}\n')
 
     def visit_definition_list_item(self, node: Element) -> None:
         pass
@@ -1521,11 +1108,11 @@ class LaTeXTranslator(SphinxTranslator):
         self.in_term += 1
         ctx = ''
         if node.get('ids'):
-            ctx = r'\phantomsection'
+            ctx = '\\phantomsection'
             for node_id in node['ids']:
                 ctx += self.hypertarget(node_id, anchor=False)
-        ctx += r'}'
-        self.body.append(r'\sphinxlineitem{')
+        ctx += '}] \\leavevmode'
+        self.body.append('\\item[{')
         self.context.append(ctx)
 
     def depart_term(self, node: Element) -> None:
@@ -1542,13 +1129,15 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def depart_definition(self, node: Element) -> None:
-        self.body.append(CR)
+        self.body.append('\n')
 
     def visit_field_list(self, node: Element) -> None:
-        self.body.append(r'\begin{quote}\begin{description}' + CR)
+        self.body.append('\\begin{quote}\\begin{description}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_field_list(self, node: Element) -> None:
-        self.body.append(r'\end{description}\end{quote}' + CR)
+        self.body.append('\\end{description}\\end{quote}\n')
 
     def visit_field(self, node: Element) -> None:
         pass
@@ -1564,60 +1153,49 @@ class LaTeXTranslator(SphinxTranslator):
 
     def visit_paragraph(self, node: Element) -> None:
         index = node.parent.index(node)
-        if (
-            index > 0
-            and isinstance(node.parent, nodes.compound)
-            and not isinstance(node.parent[index - 1], nodes.paragraph)
-            and not isinstance(node.parent[index - 1], nodes.compound)
-        ):
+        if (index > 0 and isinstance(node.parent, nodes.compound) and
+                not isinstance(node.parent[index - 1], nodes.paragraph) and
+                not isinstance(node.parent[index - 1], nodes.compound)):
             # insert blank line, if the paragraph follows a non-paragraph node in a compound
-            self.body.append(r'\noindent' + CR)
+            self.body.append('\\noindent\n')
         elif index == 1 and isinstance(node.parent, (nodes.footnote, footnotetext)):
             # don't insert blank line, if the paragraph is second child of a footnote
             # (first one is label node)
             pass
         else:
-            # the \sphinxAtStartPar is to allow hyphenation of first word of
-            # a paragraph in narrow contexts such as in a table cell
-            # added as two items (cf. line trimming in depart_entry())
-            self.body.extend([CR, r'\sphinxAtStartPar' + CR])
+            self.body.append('\n')
 
     def depart_paragraph(self, node: Element) -> None:
-        self.body.append(CR)
+        self.body.append('\n')
 
     def visit_centered(self, node: Element) -> None:
-        self.body.append(CR + r'\begin{center}')
+        self.body.append('\n\\begin{center}')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_centered(self, node: Element) -> None:
-        self.body.append(CR + r'\end{center}')
+        self.body.append('\n\\end{center}')
 
     def visit_hlist(self, node: Element) -> None:
+        # for now, we don't support a more compact list format
+        # don't add individual itemize environments, but one for all columns
         self.compact_list += 1
-        ncolumns = node['ncolumns']
-        if self.compact_list > 1:
-            self.body.append(r'\setlength{\multicolsep}{0pt}' + CR)
-        self.body.append(r'\begin{multicols}{' + ncolumns + r'}\raggedright' + CR)
-        self.body.append(
-            r'\begin{itemize}\setlength{\itemsep}{0pt}'
-            r'\setlength{\parskip}{0pt}' + CR
-        )
+        self.body.append('\\begin{itemize}\\setlength{\\itemsep}{0pt}'
+                         '\\setlength{\\parskip}{0pt}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_hlist(self, node: Element) -> None:
         self.compact_list -= 1
-        self.body.append(r'\end{itemize}\raggedcolumns\end{multicols}' + CR)
+        self.body.append('\\end{itemize}\n')
 
     def visit_hlistcol(self, node: Element) -> None:
         pass
 
     def depart_hlistcol(self, node: Element) -> None:
-        # \columnbreak would guarantee same columns as in html output.  But
-        # some testing with long items showed that columns may be too uneven.
-        # And in case only of short items, the automatic column breaks should
-        # match the ones pre-computed by the hlist() directive.
-        # self.body.append(r'\columnbreak\n')
         pass
 
-    def latex_image_length(self, width_str: str, scale: int = 100) -> str | None:
+    def latex_image_length(self, width_str: str, scale: int = 100) -> str:
         try:
             return rstdim_to_latexdim(width_str, scale)
         except ValueError:
@@ -1629,59 +1207,61 @@ class LaTeXTranslator(SphinxTranslator):
         return isinstance(node.parent, nodes.TextElement)
 
     def visit_image(self, node: Element) -> None:
-        pre: list[str] = []  # in reverse order
-        post: list[str] = []
+        attrs = node.attributes
+        pre = []    # type: List[str]
+                    # in reverse order
+        post = []   # type: List[str]
         include_graphics_options = []
         has_hyperlink = isinstance(node.parent, nodes.reference)
         if has_hyperlink:
             is_inline = self.is_inline(node.parent)
         else:
             is_inline = self.is_inline(node)
-        if 'width' in node:
-            if 'scale' in node:
-                w = self.latex_image_length(node['width'], node['scale'])
+        if 'width' in attrs:
+            if 'scale' in attrs:
+                w = self.latex_image_length(attrs['width'], attrs['scale'])
             else:
-                w = self.latex_image_length(node['width'])
+                w = self.latex_image_length(attrs['width'])
             if w:
                 include_graphics_options.append('width=%s' % w)
-        if 'height' in node:
-            if 'scale' in node:
-                h = self.latex_image_length(node['height'], node['scale'])
+        if 'height' in attrs:
+            if 'scale' in attrs:
+                h = self.latex_image_length(attrs['height'], attrs['scale'])
             else:
-                h = self.latex_image_length(node['height'])
+                h = self.latex_image_length(attrs['height'])
             if h:
                 include_graphics_options.append('height=%s' % h)
-        if 'scale' in node:
+        if 'scale' in attrs:
             if not include_graphics_options:
                 # if no "width" nor "height", \sphinxincludegraphics will fit
                 # to the available text width if oversized after rescaling.
-                include_graphics_options.append(
-                    'scale=%s' % (float(node['scale']) / 100.0)
-                )
-        if 'align' in node:
+                include_graphics_options.append('scale=%s'
+                                                % (float(attrs['scale']) / 100.0))
+        if 'align' in attrs:
             align_prepost = {
                 # By default latex aligns the top of an image.
                 (1, 'top'): ('', ''),
-                (1, 'middle'): (r'\raisebox{-0.5\height}{', '}'),
-                (1, 'bottom'): (r'\raisebox{-\height}{', '}'),
-                (0, 'center'): (r'{\hspace*{\fill}', r'\hspace*{\fill}}'),
+                (1, 'middle'): ('\\raisebox{-0.5\\height}{', '}'),
+                (1, 'bottom'): ('\\raisebox{-\\height}{', '}'),
+                (0, 'center'): ('{\\hspace*{\\fill}', '\\hspace*{\\fill}}'),
+                (0, 'default'): ('{\\hspace*{\\fill}', '\\hspace*{\\fill}}'),
                 # These 2 don't exactly do the right thing.  The image should
                 # be floated alongside the paragraph.  See
                 # https://www.w3.org/TR/html4/struct/objects.html#adef-align-IMG
-                (0, 'left'): ('{', r'\hspace*{\fill}}'),
-                (0, 'right'): (r'{\hspace*{\fill}', '}'),
+                (0, 'left'): ('{', '\\hspace*{\\fill}}'),
+                (0, 'right'): ('{\\hspace*{\\fill}', '}'),
             }
             try:
-                pre.append(align_prepost[is_inline, node['align']][0])
-                post.append(align_prepost[is_inline, node['align']][1])
+                pre.append(align_prepost[is_inline, attrs['align']][0])
+                post.append(align_prepost[is_inline, attrs['align']][1])
             except KeyError:
                 pass
         if self.in_parsed_literal:
-            pre.append(r'{\sphinxunactivateextrasandspace ')
+            pre.append('{\\sphinxunactivateextrasandspace ')
             post.append('}')
         if not is_inline and not has_hyperlink:
-            pre.append(CR + r'\noindent')
-            post.append(CR)
+            pre.append('\n\\noindent')
+            post.append('\n')
         pre.reverse()
         if node['uri'] in self.builder.images:
             uri = self.builder.images[node['uri']]
@@ -1697,20 +1277,15 @@ class LaTeXTranslator(SphinxTranslator):
         options = ''
         if include_graphics_options:
             options = '[%s]' % ','.join(include_graphics_options)
-        img_path = Path(uri)
-        base = img_path.with_suffix('')
-        ext = img_path.suffix
-
+        base, ext = path.splitext(uri)
         if self.in_title and base:
             # Lowercase tokens forcely because some fncychap themes capitalize
-            # the options of \sphinxincludegraphics unexpectedly (ex. WIDTH=...).
-            cmd = rf'\lowercase{{\sphinxincludegraphics{options}}}{{{{{base}}}{ext}}}'
+            # the options of \sphinxincludegraphics unexpectly (ex. WIDTH=...).
+            self.body.append('\\lowercase{\\sphinxincludegraphics%s}{{%s}%s}' %
+                             (options, base, ext))
         else:
-            cmd = rf'\sphinxincludegraphics{options}{{{{{base}}}{ext}}}'
-        # escape filepath for includegraphics, https://tex.stackexchange.com/a/202714/41112
-        if '#' in str(base):
-            cmd = rf'{{\catcode`\#=12{cmd}}}'
-        self.body.append(cmd)
+            self.body.append('\\sphinxincludegraphics%s{{%s}%s}' %
+                             (options, base, ext))
         self.body.extend(post)
 
     def depart_image(self, node: Element) -> None:
@@ -1719,52 +1294,38 @@ class LaTeXTranslator(SphinxTranslator):
     def visit_figure(self, node: Element) -> None:
         align = self.elements['figure_align']
         if self.no_latex_floats:
-            align = 'H'
+            align = "H"
         if self.table:
-            # Blank line is needed if text precedes
-            self.body.append(BLANKLINE)
             # TODO: support align option
             if 'width' in node:
                 length = self.latex_image_length(node['width'])
                 if length:
-                    self.body.append(r'\begin{sphinxfigure-in-table}[%s]' % length + CR)
-                    self.body.append(r'\centering' + CR)
+                    self.body.append('\\begin{sphinxfigure-in-table}[%s]\n'
+                                     '\\centering\n' % length)
             else:
-                self.body.append(r'\begin{sphinxfigure-in-table}' + CR)
-                self.body.append(r'\centering' + CR)
+                self.body.append('\\begin{sphinxfigure-in-table}\n\\centering\n')
             if any(isinstance(child, nodes.caption) for child in node):
-                self.body.append(r'\capstart')
-            self.context.append(r'\end{sphinxfigure-in-table}\relax' + CR)
-        elif node.get('align', '') in {'left', 'right'}:
+                self.body.append('\\capstart')
+            self.context.append('\\end{sphinxfigure-in-table}\\relax\n')
+        elif node.get('align', '') in ('left', 'right'):
             length = None
             if 'width' in node:
                 length = self.latex_image_length(node['width'])
             elif isinstance(node[0], nodes.image) and 'width' in node[0]:
                 length = self.latex_image_length(node[0]['width'])
-            # Insert a blank line to prevent an infinite loop
-            # https://github.com/sphinx-doc/sphinx/issues/7059
-            self.body.append(BLANKLINE)
-            self.body.append(
-                r'\begin{wrapfigure}{%s}{%s}'
-                % ('r' if node['align'] == 'right' else 'l', length or '0pt')
-                + CR
-            )
-            self.body.append(r'\centering')
-            self.context.append(
-                r'\end{wrapfigure}'
-                + BLANKLINE
-                + r'\mbox{}\par\vskip-\dimexpr\baselineskip+\parskip\relax'
-                + CR
-            )  # avoid disappearance if no text next issues/11079
+            self.body.append('\n\n')    # Insert a blank line to prevent infinite loop
+                                        # https://github.com/sphinx-doc/sphinx/issues/7059
+            self.body.append('\\begin{wrapfigure}{%s}{%s}\n\\centering' %
+                             ('r' if node['align'] == 'right' else 'l', length or '0pt'))
+            self.context.append('\\end{wrapfigure}\n')
         elif self.in_minipage:
-            self.body.append(CR + r'\begin{center}')
-            self.context.append(r'\end{center}' + CR)
+            self.body.append('\n\\begin{center}')
+            self.context.append('\\end{center}\n')
         else:
-            self.body.append(CR + r'\begin{figure}[%s]' % align + CR)
-            self.body.append(r'\centering' + CR)
+            self.body.append('\n\\begin{figure}[%s]\n\\centering\n' % align)
             if any(isinstance(child, nodes.caption) for child in node):
-                self.body.append(r'\capstart' + CR)
-            self.context.append(r'\end{figure}' + CR)
+                self.body.append('\\capstart\n')
+            self.context.append('\\end{figure}\n')
 
     def depart_figure(self, node: Element) -> None:
         self.body.append(self.context.pop())
@@ -1772,13 +1333,13 @@ class LaTeXTranslator(SphinxTranslator):
     def visit_caption(self, node: Element) -> None:
         self.in_caption += 1
         if isinstance(node.parent, captioned_literal_block):
-            self.body.append(r'\sphinxSetupCaptionForVerbatim{')
+            self.body.append('\\sphinxSetupCaptionForVerbatim{')
         elif self.in_minipage and isinstance(node.parent, nodes.figure):
-            self.body.append(r'\captionof{figure}{')
+            self.body.append('\\captionof{figure}{')
         elif self.table and node.parent.tagname == 'figure':
-            self.body.append(r'\sphinxfigcaption{')
+            self.body.append('\\sphinxfigcaption{')
         else:
-            self.body.append(r'\caption{')
+            self.body.append('\\caption{')
 
     def depart_caption(self, node: Element) -> None:
         self.body.append('}')
@@ -1788,28 +1349,27 @@ class LaTeXTranslator(SphinxTranslator):
         self.in_caption -= 1
 
     def visit_legend(self, node: Element) -> None:
-        self.body.append(CR + r'\begin{sphinxlegend}')
+        self.body.append('\n\\begin{sphinxlegend}')
 
     def depart_legend(self, node: Element) -> None:
-        self.body.append(r'\end{sphinxlegend}' + CR)
+        self.body.append('\\end{sphinxlegend}\n')
 
     def visit_admonition(self, node: Element) -> None:
-        self.body.append(CR + r'\begin{sphinxadmonition}{note}')
+        self.body.append('\n\\begin{sphinxadmonition}{note}')
         self.no_latex_floats += 1
 
     def depart_admonition(self, node: Element) -> None:
-        self.body.append(r'\end{sphinxadmonition}' + CR)
+        self.body.append('\\end{sphinxadmonition}\n')
         self.no_latex_floats -= 1
 
     def _visit_named_admonition(self, node: Element) -> None:
         label = admonitionlabels[node.tagname]
-        self.body.append(
-            CR + r'\begin{sphinxadmonition}{%s}{%s:}' % (node.tagname, label)
-        )
+        self.body.append('\n\\begin{sphinxadmonition}{%s}{%s:}' %
+                         (node.tagname, label))
         self.no_latex_floats += 1
 
     def _depart_named_admonition(self, node: Element) -> None:
-        self.body.append(r'\end{sphinxadmonition}' + CR)
+        self.body.append('\\end{sphinxadmonition}\n')
         self.no_latex_floats -= 1
 
     visit_attention = _visit_named_admonition
@@ -1852,25 +1412,21 @@ class LaTeXTranslator(SphinxTranslator):
             # insert blank line, if the target follows a paragraph node
             index = node.parent.index(node)
             if index > 0 and isinstance(node.parent[index - 1], nodes.paragraph):
-                self.body.append(CR)
+                self.body.append('\n')
 
             # do not generate \phantomsection in \section{}
             anchor = not self.in_title
             self.body.append(self.hypertarget(id, anchor=anchor))
 
         # skip if visitor for next node supports hyperlink
-        next_node: Node | None = node
+        next_node = node  # type: nodes.Node
         while isinstance(next_node, nodes.target):
             next_node = next_node.next_node(ascend=True)
 
-        domain = self._domains.standard_domain
+        domain = cast(StandardDomain, self.builder.env.get_domain('std'))
         if isinstance(next_node, HYPERLINK_SUPPORT_NODES):
             return
-        if (
-            next_node is not None
-            and domain.get_enumerable_node_type(next_node)
-            and domain.get_numfig_title(next_node)
-        ):  # fmt: skip
+        elif domain.get_enumerable_node_type(next_node) and domain.get_numfig_title(next_node):
             return
 
         if 'refuri' in node:
@@ -1879,12 +1435,9 @@ class LaTeXTranslator(SphinxTranslator):
             return
         if node.get('refid'):
             prev_node = get_prev_node(node)
-            if (
-                isinstance(prev_node, nodes.reference)
-                and node['refid'] == prev_node['refid']
-            ):
+            if isinstance(prev_node, nodes.reference) and node['refid'] == prev_node['refid']:
                 # a target for a hyperlink reference having alias
-                return
+                pass
             else:
                 add_target(node['refid'])
         for id in node['ids']:
@@ -1894,11 +1447,11 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def visit_attribution(self, node: Element) -> None:
-        self.body.append(CR + r'\begin{flushright}' + CR)
+        self.body.append('\n\\begin{flushright}\n')
         self.body.append('---')
 
     def depart_attribution(self, node: Element) -> None:
-        self.body.append(CR + r'\end{flushright}' + CR)
+        self.body.append('\n\\end{flushright}\n')
 
     def visit_index(self, node: Element) -> None:
         def escape(value: str) -> str:
@@ -1916,61 +1469,63 @@ class LaTeXTranslator(SphinxTranslator):
             if match:
                 return match.expand(r'\\spxentry{\1}\\spxextra{\2}')
             else:
-                return r'\spxentry{%s}' % string
+                return '\\spxentry{%s}' % string
 
         if not node.get('inline', True):
-            self.body.append(CR)
+            self.body.append('\n')
         entries = node['entries']
-        for type, string, _tid, ismain, _key in entries:
+        for type, string, tid, ismain, key_ in entries:
             m = ''
             if ismain:
                 m = '|spxpagem'
             try:
-                parts = tuple(map(escape, split_index_msg(type, string)))
-                styled = tuple(map(style, parts))
                 if type == 'single':
                     try:
-                        p1, p2 = parts
-                        P1, P2 = styled
-                        self.body.append(rf'\index{{{p1}@{P1}!{p2}@{P2}{m}}}')
+                        p1, p2 = [escape(x) for x in split_into(2, 'single', string)]
+                        P1, P2 = style(p1), style(p2)
+                        self.body.append(r'\index{%s@%s!%s@%s%s}' % (p1, P1, p2, P2, m))
                     except ValueError:
-                        (p,) = parts
-                        (P,) = styled
-                        self.body.append(rf'\index{{{p}@{P}{m}}}')
+                        p = escape(split_into(1, 'single', string)[0])
+                        P = style(p)
+                        self.body.append(r'\index{%s@%s%s}' % (p, P, m))
                 elif type == 'pair':
-                    p1, p2 = parts
-                    P1, P2 = styled
-                    self.body.append(
-                        rf'\index{{{p1}@{P1}!{p2}@{P2}{m}}}'
-                        rf'\index{{{p2}@{P2}!{p1}@{P1}{m}}}'
-                    )
+                    p1, p2 = [escape(x) for x in split_into(2, 'pair', string)]
+                    P1, P2 = style(p1), style(p2)
+                    self.body.append(r'\index{%s@%s!%s@%s%s}\index{%s@%s!%s@%s%s}' %
+                                     (p1, P1, p2, P2, m, p2, P2, p1, P1, m))
                 elif type == 'triple':
-                    p1, p2, p3 = parts
-                    P1, P2, P3 = styled
+                    p1, p2, p3 = [escape(x) for x in split_into(3, 'triple', string)]
+                    P1, P2, P3 = style(p1), style(p2), style(p3)
                     self.body.append(
-                        rf'\index{{{p1}@{P1}!{p2} {p3}@{P2} {P3}{m}}}'
-                        rf'\index{{{p2}@{P2}!{p3}, {p1}@{P3}, {P1}{m}}}'
-                        rf'\index{{{p3}@{P3}!{p1} {p2}@{P1} {P2}{m}}}'
-                    )
-                elif type in {'see', 'seealso'}:
-                    p1, p2 = parts
-                    P1, _P2 = styled
-                    self.body.append(rf'\index{{{p1}@{P1}|see{{{p2}}}}}')
+                        r'\index{%s@%s!%s %s@%s %s%s}'
+                        r'\index{%s@%s!%s, %s@%s, %s%s}'
+                        r'\index{%s@%s!%s %s@%s %s%s}' %
+                        (p1, P1, p2, p3, P2, P3, m,
+                         p2, P2, p3, p1, P3, P1, m,
+                         p3, P3, p1, p2, P1, P2, m))
+                elif type == 'see':
+                    p1, p2 = [escape(x) for x in split_into(2, 'see', string)]
+                    P1 = style(p1)
+                    self.body.append(r'\index{%s@%s|see{%s}}' % (p1, P1, p2))
+                elif type == 'seealso':
+                    p1, p2 = [escape(x) for x in split_into(2, 'seealso', string)]
+                    P1 = style(p1)
+                    self.body.append(r'\index{%s@%s|see{%s}}' % (p1, P1, p2))
                 else:
                     logger.warning(__('unknown index entry type %s found'), type)
             except ValueError as err:
                 logger.warning(str(err))
         if not node.get('inline', True):
-            self.body.append(r'\ignorespaces ')
+            self.body.append('\\ignorespaces ')
         raise nodes.SkipNode
 
     def visit_raw(self, node: Element) -> None:
         if not self.is_inline(node):
-            self.body.append(CR)
+            self.body.append('\n')
         if 'latex' in node.get('format', '').split():
             self.body.append(node.astext())
         if not self.is_inline(node):
-            self.body.append(CR)
+            self.body.append('\n')
         raise nodes.SkipNode
 
     def visit_reference(self, node: Element) -> None:
@@ -1979,18 +1534,19 @@ class LaTeXTranslator(SphinxTranslator):
                 anchor = not self.in_caption
                 self.body += self.hypertarget(id, anchor=anchor)
         if not self.is_inline(node):
-            self.body.append(CR)
+            self.body.append('\n')
         uri = node.get('refuri', '')
         if not uri and node.get('refid'):
             uri = '%' + self.curfilestack[-1] + '#' + node['refid']
-        if not uri:
+        if self.in_title or not uri:
             self.context.append('')
         elif uri.startswith('#'):
             # references to labels in the same document
             id = self.curfilestack[-1] + ':' + uri[1:]
             self.body.append(self.hyperlink(id))
-            self.body.append(r'\sphinxsamedocref{')
-            if self.config.latex_show_pagerefs and not self.in_production_list:
+            self.body.append(r'\emph{')
+            if self.builder.config.latex_show_pagerefs and not \
+                    self.in_production_list:
                 self.context.append('}}} (%s)' % self.hyperpageref(id))
             else:
                 self.context.append('}}}')
@@ -2004,36 +1560,35 @@ class LaTeXTranslator(SphinxTranslator):
                 # reference to a label
                 id = uri[1:].replace('#', ':')
             self.body.append(self.hyperlink(id))
-            if (
-                len(node)
-                and isinstance(node[0], nodes.Element)
-                and 'std-term' in node[0].get('classes', [])
-            ):
+            if (len(node) and
+                    isinstance(node[0], nodes.Element) and
+                    'std-term' in node[0].get('classes', [])):
                 # don't add a pageref for glossary terms
                 self.context.append('}}}')
                 # mark up as termreference
                 self.body.append(r'\sphinxtermref{')
             else:
                 self.body.append(r'\sphinxcrossref{')
-                if self.config.latex_show_pagerefs and not self.in_production_list:
+                if self.builder.config.latex_show_pagerefs and not \
+                   self.in_production_list:
                     self.context.append('}}} (%s)' % self.hyperpageref(id))
                 else:
                     self.context.append('}}}')
         else:
             if len(node) == 1 and uri == node[0]:
                 if node.get('nolinkurl'):
-                    self.body.append(r'\sphinxnolinkurl{%s}' % self.encode_uri(uri))
+                    self.body.append('\\sphinxnolinkurl{%s}' % self.encode_uri(uri))
                 else:
-                    self.body.append(r'\sphinxurl{%s}' % self.encode_uri(uri))
+                    self.body.append('\\sphinxurl{%s}' % self.encode_uri(uri))
                 raise nodes.SkipNode
             else:
-                self.body.append(r'\sphinxhref{%s}{' % self.encode_uri(uri))
+                self.body.append('\\sphinxhref{%s}{' % self.encode_uri(uri))
                 self.context.append('}')
 
     def depart_reference(self, node: Element) -> None:
         self.body.append(self.context.pop())
         if not self.is_inline(node):
-            self.body.append(CR)
+            self.body.append('\n')
 
     def visit_number_reference(self, node: Element) -> None:
         if node.get('refid'):
@@ -2041,20 +1596,16 @@ class LaTeXTranslator(SphinxTranslator):
         else:
             id = node.get('refuri', '')[1:].replace('#', ':')
 
-        title = self.escape(node.get('title', '%s')).replace(r'\%s', '%s')
-        if r'\{name\}' in title or r'\{number\}' in title:
+        title = self.escape(node.get('title', '%s')).replace('\\%s', '%s')
+        if '\\{name\\}' in title or '\\{number\\}' in title:
             # new style format (cf. "Fig.%{number}")
-            title = title.replace(r'\{name\}', '{name}').replace(
-                r'\{number\}', '{number}'
-            )
-            text = escape_abbr(title).format(
-                name=r'\nameref{%s}' % self.idescape(id),
-                number=r'\ref{%s}' % self.idescape(id),
-            )
+            title = title.replace('\\{name\\}', '{name}').replace('\\{number\\}', '{number}')
+            text = escape_abbr(title).format(name='\\nameref{%s}' % self.idescape(id),
+                                             number='\\ref{%s}' % self.idescape(id))
         else:
             # old style format (cf. "Fig.%{number}")
-            text = escape_abbr(title) % (r'\ref{%s}' % self.idescape(id))
-        hyperref = rf'\hyperref[{self.idescape(id)}]{{{text}}}'
+            text = escape_abbr(title) % ('\\ref{%s}' % self.idescape(id))
+        hyperref = '\\hyperref[%s]{%s}' % (self.idescape(id), text)
         self.body.append(hyperref)
 
         raise nodes.SkipNode
@@ -2090,37 +1641,23 @@ class LaTeXTranslator(SphinxTranslator):
         self.body.append('}')
 
     def visit_literal_strong(self, node: Element) -> None:
-        if self.in_production_list:
-            ctx = [r'\phantomsection']
-            ctx += [self.hypertarget(id_, anchor=False) for id_ in node['ids']]
-            self.body.append(''.join(ctx))
-            return
         self.body.append(r'\sphinxstyleliteralstrong{\sphinxupquote{')
 
     def depart_literal_strong(self, node: Element) -> None:
-        if self.in_production_list:
-            return
         self.body.append('}}')
 
     def visit_abbreviation(self, node: Element) -> None:
-        explanation = node.get('explanation', '')
         abbr = node.astext()
         self.body.append(r'\sphinxstyleabbreviation{')
         # spell out the explanation once
-        if explanation and abbr not in self.handled_abbrs:
-            self.context.append('} (%s)' % self.encode(explanation))
+        if node.hasattr('explanation') and abbr not in self.handled_abbrs:
+            self.context.append('} (%s)' % self.encode(node['explanation']))
             self.handled_abbrs.add(abbr)
         else:
             self.context.append('}')
 
     def depart_abbreviation(self, node: Element) -> None:
         self.body.append(self.context.pop())
-
-    def visit_acronym(self, node: Element) -> None:
-        self.visit_abbreviation(node)
-
-    def depart_acronym(self, node: Element) -> None:
-        self.depart_abbreviation(node)
 
     def visit_manpage(self, node: Element) -> None:
         return self.visit_literal_emphasis(node)
@@ -2135,26 +1672,23 @@ class LaTeXTranslator(SphinxTranslator):
         self.body.append('}')
 
     def visit_thebibliography(self, node: Element) -> None:
-        citations = cast('Iterable[nodes.citation]', node)
-        labels = (cast('nodes.label', citation[0]) for citation in citations)
+        citations = cast(Iterable[nodes.citation], node)
+        labels = (cast(nodes.label, citation[0]) for citation in citations)
         longest_label = max((label.astext() for label in labels), key=len)
         if len(longest_label) > MAX_CITATION_LABEL_LENGTH:
             # adjust max width of citation labels not to break the layout
             longest_label = longest_label[:MAX_CITATION_LABEL_LENGTH]
 
-        self.body.append(
-            CR + r'\begin{sphinxthebibliography}{%s}' % self.encode(longest_label) + CR
-        )
+        self.body.append('\n\\begin{sphinxthebibliography}{%s}\n' %
+                         self.encode(longest_label))
 
     def depart_thebibliography(self, node: Element) -> None:
-        self.body.append(r'\end{sphinxthebibliography}' + CR)
+        self.body.append('\\end{sphinxthebibliography}\n')
 
     def visit_citation(self, node: Element) -> None:
-        label = cast('nodes.label', node[0])
-        self.body.append(
-            rf'\bibitem[{self.encode(label.astext())}]'
-            rf'{{{node["docname"]}:{node["ids"][0]}}}'
-        )
+        label = cast(nodes.label, node[0])
+        self.body.append('\\bibitem[%s]{%s:%s}' % (self.encode(label.astext()),
+                                                   node['docname'], node['ids'][0]))
 
     def depart_citation(self, node: Element) -> None:
         pass
@@ -2163,7 +1697,7 @@ class LaTeXTranslator(SphinxTranslator):
         if self.in_title:
             pass
         else:
-            self.body.append(rf'\sphinxcite{{{node["docname"]}:{node["refname"]}}}')
+            self.body.append('\\sphinxcite{%s:%s}' % (node['docname'], node['refname']))
             raise nodes.SkipNode
 
     def depart_citation_reference(self, node: Element) -> None:
@@ -2172,23 +1706,10 @@ class LaTeXTranslator(SphinxTranslator):
     def visit_literal(self, node: Element) -> None:
         if self.in_title:
             self.body.append(r'\sphinxstyleliteralintitle{\sphinxupquote{')
-            return
         elif 'kbd' in node['classes']:
             self.body.append(r'\sphinxkeyboard{\sphinxupquote{')
-            return
-        lang = node.get('language', None)
-        if 'code' not in node['classes'] or not lang:
+        else:
             self.body.append(r'\sphinxcode{\sphinxupquote{')
-            return
-
-        opts = self.config.highlight_options.get(lang, {})
-        hlcode = self.highlighter.highlight_block(
-            node.astext(), lang, opts=opts, location=node, nowrap=True
-        )
-        self.body.append(
-            r'\sphinxcode{\sphinxupquote{%' + CR + hlcode.rstrip() + '%' + CR + '}}'
-        )
-        raise nodes.SkipNode
 
     def depart_literal(self, node: Element) -> None:
         self.body.append('}}')
@@ -2197,21 +1718,19 @@ class LaTeXTranslator(SphinxTranslator):
         raise nodes.SkipNode
 
     def visit_footnotemark(self, node: Element) -> None:
-        self.body.append(r'\sphinxfootnotemark[')
+        self.body.append('\\sphinxfootnotemark[')
 
     def depart_footnotemark(self, node: Element) -> None:
         self.body.append(']')
 
     def visit_footnotetext(self, node: Element) -> None:
-        label = cast('nodes.label', node[0])
-        self.body.append('%' + CR)
-        self.body.append(r'\begin{footnotetext}[%s]' % label.astext())
-        self.body.append(r'\sphinxAtStartFootnote' + CR)
+        label = cast(nodes.label, node[0])
+        self.body.append('%%\n\\begin{footnotetext}[%s]'
+                         '\\sphinxAtStartFootnote\n' % label.astext())
 
     def depart_footnotetext(self, node: Element) -> None:
         # the \ignorespaces in particular for after table header use
-        self.body.append('%' + CR)
-        self.body.append(r'\end{footnotetext}\ignorespaces ')
+        self.body.append('%\n\\end{footnotetext}\\ignorespaces ')
 
     def visit_captioned_literal_block(self, node: Element) -> None:
         pass
@@ -2223,128 +1742,80 @@ class LaTeXTranslator(SphinxTranslator):
         if node.rawsource != node.astext():
             # most probably a parsed-literal block -- don't highlight
             self.in_parsed_literal += 1
-            self.body.append(r'\begin{sphinxalltt}' + CR)
+            self.body.append('\\begin{sphinxalltt}\n')
         else:
             labels = self.hypertarget_to(node)
             if isinstance(node.parent, captioned_literal_block):
                 labels += self.hypertarget_to(node.parent)
             if labels and not self.in_footnote:
-                self.body.append(CR + r'\def\sphinxLiteralBlockLabel{' + labels + '}')
+                self.body.append('\n\\def\\sphinxLiteralBlockLabel{' + labels + '}')
 
             lang = node.get('language', 'default')
             linenos = node.get('linenos', False)
             highlight_args = node.get('highlight_args', {})
             highlight_args['force'] = node.get('force', False)
-            opts = self.config.highlight_options.get(lang, {})
+            if lang is self.builder.config.highlight_language:
+                # only pass highlighter options for original language
+                opts = self.builder.config.highlight_options
+            else:
+                opts = {}
 
             hlcode = self.highlighter.highlight_block(
-                node.rawsource,
-                lang,
-                opts=opts,
-                linenos=linenos,
-                location=node,
-                **highlight_args,
+                node.rawsource, lang, opts=opts, linenos=linenos,
+                location=node, **highlight_args
             )
             if self.in_footnote:
-                self.body.append(CR + r'\sphinxSetupCodeBlockInFootnote')
-                hlcode = hlcode.replace(r'\begin{Verbatim}', r'\begin{sphinxVerbatim}')
+                self.body.append('\n\\sphinxSetupCodeBlockInFootnote')
+                hlcode = hlcode.replace('\\begin{Verbatim}',
+                                        '\\begin{sphinxVerbatim}')
             # if in table raise verbatim flag to avoid "tabulary" environment
             # and opt for sphinxVerbatimintable to handle caption & long lines
             elif self.table:
                 self.table.has_problematic = True
                 self.table.has_verbatim = True
-                hlcode = hlcode.replace(
-                    r'\begin{Verbatim}', r'\begin{sphinxVerbatimintable}'
-                )
+                hlcode = hlcode.replace('\\begin{Verbatim}',
+                                        '\\begin{sphinxVerbatimintable}')
             else:
-                hlcode = hlcode.replace(r'\begin{Verbatim}', r'\begin{sphinxVerbatim}')
+                hlcode = hlcode.replace('\\begin{Verbatim}',
+                                        '\\begin{sphinxVerbatim}')
             # get consistent trailer
             hlcode = hlcode.rstrip()[:-14]  # strip \end{Verbatim}
             if self.table and not self.in_footnote:
-                hlcode += r'\end{sphinxVerbatimintable}'
+                hlcode += '\\end{sphinxVerbatimintable}'
             else:
-                hlcode += r'\end{sphinxVerbatim}'
+                hlcode += '\\end{sphinxVerbatim}'
 
             hllines = str(highlight_args.get('hl_lines', []))[1:-1]
             if hllines:
-                self.body.append(CR + r'\fvset{hllines={, %s,}}%%' % hllines)
-
-            _hlcodelines = hlcode.splitlines()
-            _chunksize = VERBATIM_CHUNKSIZE
-            _nbofchunks = (len(_hlcodelines) + _chunksize - 3) // _chunksize
-            if _nbofchunks > 1:
-                _e = _hlcodelines[0][22:]
-                # TODO: confirm firstnumber key if present from highlighter output
-                # is always with numeric value and not auto or last.
-                _idx1 = _e.find('firstnumber=')
-                if _idx1 > -1:
-                    _e1 = _e[_idx1:]
-                    _idx2 = _e1.find(',')
-                    self.body.append(
-                        CR + r'\def\sphinxverbatimfirstnumber{%s}%%' % _e1[12:_idx2]
-                    )
-                else:
-                    self.body.append(CR + r'\def\sphinxverbatimfirstnumber{1}%')
-                _hlcodelines[0] = r'\begin{sphinxLongVerbatimFirst}' + _e
-                _hlcodelines[-1] = r'\end{sphinxLongVerbatimLast}'
-                hlcode = (
-                    CR.join(_hlcodelines[: _chunksize + 1])
-                    + CR
-                    + r'\end{sphinxLongVerbatimFirst}'
-                    + CR
-                )
-                _lineno = _chunksize + 1
-                # _e always starts with r'[commandchars=\\\{\}' and ends with
-                # ']' but let's make sure, for maximal generality, that _e[:-1]
-                # does not trigger index out of range.
-                if _e:
-                    _e = _e[:-1] + ',firstnumber=last]'
-                else:
-                    _e = '[firstnumber=last]'
-                for _ in range(_nbofchunks - 2):
-                    hlcode += (
-                        r'\begin{sphinxLongVerbatimMiddle}'
-                        + _e
-                        + CR
-                        + CR.join(_hlcodelines[_lineno : _lineno + _chunksize])
-                        + CR
-                        + r'\end{sphinxLongVerbatimMiddle}'
-                        + CR
-                    )
-                    _lineno += _chunksize
-                hlcode += (
-                    r'\begin{sphinxLongVerbatimLast}'
-                    + _e
-                    + CR
-                    + CR.join(_hlcodelines[_lineno:])
-                )
-            self.body.append(CR + hlcode + CR)
+                self.body.append('\n\\fvset{hllines={, %s,}}%%' % hllines)
+            self.body.append('\n' + hlcode + '\n')
             if hllines:
-                self.body.append(r'\sphinxresetverbatimhllines' + CR)
+                self.body.append('\\sphinxresetverbatimhllines\n')
             raise nodes.SkipNode
 
     def depart_literal_block(self, node: Element) -> None:
-        self.body.append(CR + r'\end{sphinxalltt}' + CR)
+        self.body.append('\n\\end{sphinxalltt}\n')
         self.in_parsed_literal -= 1
-
     visit_doctest_block = visit_literal_block
     depart_doctest_block = depart_literal_block
 
     def visit_line(self, node: Element) -> None:
-        self.body.append(r'\item[] ')
+        self.body.append('\\item[] ')
 
     def depart_line(self, node: Element) -> None:
-        self.body.append(CR)
+        self.body.append('\n')
 
     def visit_line_block(self, node: Element) -> None:
         if isinstance(node.parent, nodes.line_block):
-            self.body.append(r'\item[]' + CR)
-            self.body.append(r'\begin{DUlineblock}{\DUlineblockindent}' + CR)
+            self.body.append('\\item[]\n'
+                             '\\begin{DUlineblock}{\\DUlineblockindent}\n')
         else:
-            self.body.append(CR + r'\begin{DUlineblock}{0em}' + CR)
+            self.body.append('\n\\begin{DUlineblock}{0em}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_line_block(self, node: Element) -> None:
-        self.body.append(r'\end{DUlineblock}' + CR)
+        self.body.append('\\end{DUlineblock}\n')
 
     def visit_block_quote(self, node: Element) -> None:
         # If the block quote contains a single object and that object
@@ -2353,19 +1824,23 @@ class LaTeXTranslator(SphinxTranslator):
         done = 0
         if len(node.children) == 1:
             child = node.children[0]
-            if isinstance(child, (nodes.bullet_list, nodes.enumerated_list)):
+            if isinstance(child, nodes.bullet_list) or \
+                    isinstance(child, nodes.enumerated_list):
                 done = 1
         if not done:
-            self.body.append(r'\begin{quote}' + CR)
+            self.body.append('\\begin{quote}\n')
+            if self.table:
+                self.table.has_problematic = True
 
     def depart_block_quote(self, node: Element) -> None:
         done = 0
         if len(node.children) == 1:
             child = node.children[0]
-            if isinstance(child, (nodes.bullet_list, nodes.enumerated_list)):
+            if isinstance(child, nodes.bullet_list) or \
+                    isinstance(child, nodes.enumerated_list):
                 done = 1
         if not done:
-            self.body.append(r'\end{quote}' + CR)
+            self.body.append('\\end{quote}\n')
 
     # option node handling copied from docutils' latex writer
 
@@ -2379,14 +1854,14 @@ class LaTeXTranslator(SphinxTranslator):
         self.context[-1] += 1
 
     def visit_option_argument(self, node: Element) -> None:
-        """The delimiter between an option and its argument."""
+        """The delimiter betweeen an option and its argument."""
         self.body.append(node.get('delimiter', ' '))
 
     def depart_option_argument(self, node: Element) -> None:
         pass
 
     def visit_option_group(self, node: Element) -> None:
-        self.body.append(r'\item [')
+        self.body.append('\\item [')
         # flag for first option
         self.context.append(0)
 
@@ -2395,10 +1870,12 @@ class LaTeXTranslator(SphinxTranslator):
         self.body.append('] ')
 
     def visit_option_list(self, node: Element) -> None:
-        self.body.append(r'\begin{optionlist}{3cm}' + CR)
+        self.body.append('\\begin{optionlist}{3cm}\n')
+        if self.table:
+            self.table.has_problematic = True
 
     def depart_option_list(self, node: Element) -> None:
-        self.body.append(r'\end{optionlist}' + CR)
+        self.body.append('\\end{optionlist}\n')
 
     def visit_option_list_item(self, node: Element) -> None:
         pass
@@ -2418,31 +1895,31 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def visit_superscript(self, node: Element) -> None:
-        self.body.append(r'$^{\text{')
+        self.body.append('$^{\\text{')
 
     def depart_superscript(self, node: Element) -> None:
         self.body.append('}}$')
 
     def visit_subscript(self, node: Element) -> None:
-        self.body.append(r'$_{\text{')
+        self.body.append('$_{\\text{')
 
     def depart_subscript(self, node: Element) -> None:
         self.body.append('}}$')
 
     def visit_inline(self, node: Element) -> None:
-        classes = node.get('classes', [])  # type: ignore[var-annotated]
-        if classes == ['menuselection']:
+        classes = node.get('classes', [])
+        if classes in [['menuselection']]:
             self.body.append(r'\sphinxmenuselection{')
             self.context.append('}')
-        elif classes == ['guilabel']:
+        elif classes in [['guilabel']]:
             self.body.append(r'\sphinxguilabel{')
             self.context.append('}')
-        elif classes == ['accelerator']:
+        elif classes in [['accelerator']]:
             self.body.append(r'\sphinxaccelerator{')
             self.context.append('}')
         elif classes and not self.in_title:
-            self.body.append(r'\DUrole{' + r'}{\DUrole{'.join(classes) + '}{')
-            self.context.append('}' * len(classes))
+            self.body.append(r'\DUrole{%s}{' % ','.join(classes))
+            self.context.append('}')
         else:
             self.context.append('')
 
@@ -2462,14 +1939,10 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def visit_container(self, node: Element) -> None:
-        classes = node.get('classes', [])  # type: ignore[var-annotated]
-        for c in classes:
-            self.body.append('\n\\begin{sphinxuseclass}{%s}' % c)
+        pass
 
     def depart_container(self, node: Element) -> None:
-        classes = node.get('classes', [])  # type: ignore[var-annotated]
-        for _c in classes:
-            self.body.append('\n\\end{sphinxuseclass}')
+        pass
 
     def visit_decoration(self, node: Element) -> None:
         pass
@@ -2495,7 +1968,7 @@ class LaTeXTranslator(SphinxTranslator):
         if self.literal_whitespace:
             # Insert a blank before the newline, to avoid
             # ! LaTeX Error: There's no line here to end.
-            text = text.replace(CR, r'~\\' + CR).replace(' ', '~')
+            text = text.replace('\n', '~\\\\\n').replace(' ', '~')
         return text
 
     def encode_uri(self, text: str) -> str:
@@ -2503,13 +1976,9 @@ class LaTeXTranslator(SphinxTranslator):
         #       this must be checked against hyperref package exact dealings
         #       mainly, %, #, {, } and \ need escaping via a \ escape
         # in \href, the tilde is allowed and must be represented literally
-        return (
-            self
-            .encode(text)
-            .replace(r'\textasciitilde{}', '~')
-            .replace(r'\sphinxhyphen{}', '-')
-            .replace(r'\textquotesingle{}', "'")
-        )
+        return self.encode(text).replace('\\textasciitilde{}', '~').\
+            replace('\\sphinxhyphen{}', '-').\
+            replace('\\textquotesingle{}', "'")
 
     def visit_Text(self, node: Text) -> None:
         text = self.encode(node.astext())
@@ -2529,42 +1998,41 @@ class LaTeXTranslator(SphinxTranslator):
         pass
 
     def depart_system_message(self, node: Element) -> None:
-        self.body.append(CR)
+        self.body.append('\n')
 
-    def visit_math(self, node: nodes.math) -> None:
+    def visit_math(self, node: Element) -> None:
         if self.in_title:
             self.body.append(r'\protect\(%s\protect\)' % node.astext())
         else:
             self.body.append(r'\(%s\)' % node.astext())
         raise nodes.SkipNode
 
-    def visit_math_block(self, node: nodes.math_block) -> None:
+    def visit_math_block(self, node: Element) -> None:
         if node.get('label'):
-            label = f'equation:{node["docname"]}:{node["label"]}'
+            label = "equation:%s:%s" % (node['docname'], node['label'])
         else:
             label = None
 
-        if node.get('no-wrap', node.get('nowrap', False)):
+        if node.get('nowrap'):
             if label:
                 self.body.append(r'\label{%s}' % label)
             self.body.append(node.astext())
         else:
             from sphinx.util.math import wrap_displaymath
-
-            self.body.append(
-                wrap_displaymath(node.astext(), label, self.config.math_number_all)
-            )
+            self.body.append(wrap_displaymath(node.astext(), label,
+                                              self.builder.config.math_number_all))
         raise nodes.SkipNode
 
     def visit_math_reference(self, node: Element) -> None:
-        label = f'equation:{node["docname"]}:{node["target"]}'
-        eqref_format = self.config.math_eqref_format
+        label = "equation:%s:%s" % (node['docname'], node['target'])
+        eqref_format = self.builder.config.math_eqref_format
         if eqref_format:
             try:
                 ref = r'\ref{%s}' % label
                 self.body.append(eqref_format.format(number=ref))
             except KeyError as exc:
-                logger.warning(__('Invalid math_eqref_format: %r'), exc, location=node)
+                logger.warning(__('Invalid math_eqref_format: %r'), exc,
+                               location=node)
                 self.body.append(r'\eqref{%s}' % label)
         else:
             self.body.append(r'\eqref{%s}' % label)
@@ -2572,11 +2040,125 @@ class LaTeXTranslator(SphinxTranslator):
     def depart_math_reference(self, node: Element) -> None:
         pass
 
+    def unknown_visit(self, node: Node) -> None:
+        raise NotImplementedError('Unknown node: ' + node.__class__.__name__)
+
+    # --------- METHODS FOR COMPATIBILITY --------------------------------------
+
+    def collect_footnotes(self, node: Element) -> Dict[str, List[Union["collected_footnote", bool]]]:  # NOQA
+        def footnotes_under(n: Element) -> Iterator[nodes.footnote]:
+            if isinstance(n, nodes.footnote):
+                yield n
+            else:
+                for c in n.children:
+                    if isinstance(c, addnodes.start_of_file):
+                        continue
+                    elif isinstance(c, nodes.Element):
+                        yield from footnotes_under(c)
+
+        warnings.warn('LaTeXWriter.collected_footnote() is deprecated.',
+                      RemovedInSphinx40Warning, stacklevel=2)
+
+        fnotes = {}  # type: Dict[str, List[Union[collected_footnote, bool]]]
+        for fn in footnotes_under(node):
+            label = cast(nodes.label, fn[0])
+            num = label.astext().strip()
+            newnode = collected_footnote('', *fn.children, number=num)
+            fnotes[num] = [newnode, False]
+        return fnotes
+
+    @property
+    def no_contractions(self) -> int:
+        warnings.warn('LaTeXTranslator.no_contractions is deprecated.',
+                      RemovedInSphinx40Warning, stacklevel=2)
+        return 0
+
+    def babel_defmacro(self, name: str, definition: str) -> str:
+        warnings.warn('babel_defmacro() is deprecated.',
+                      RemovedInSphinx40Warning, stacklevel=2)
+
+        if self.elements['babel']:
+            prefix = '\\addto\\extras%s{' % self.babel.get_language()
+            suffix = '}'
+        else:  # babel is disabled (mainly for Japanese environment)
+            prefix = ''
+            suffix = ''
+
+        return ('%s\\def%s{%s}%s\n' % (prefix, name, definition, suffix))
+
+    def generate_numfig_format(self, builder: "LaTeXBuilder") -> str:
+        warnings.warn('generate_numfig_format() is deprecated.',
+                      RemovedInSphinx40Warning, stacklevel=2)
+        ret = []  # type: List[str]
+        figure = self.builder.config.numfig_format['figure'].split('%s', 1)
+        if len(figure) == 1:
+            ret.append('\\def\\fnum@figure{%s}\n' % self.escape(figure[0]).strip())
+        else:
+            definition = escape_abbr(self.escape(figure[0]))
+            ret.append(self.babel_renewcommand('\\figurename', definition))
+            ret.append('\\makeatletter\n')
+            ret.append('\\def\\fnum@figure{\\figurename\\thefigure{}%s}\n' %
+                       self.escape(figure[1]))
+            ret.append('\\makeatother\n')
+
+        table = self.builder.config.numfig_format['table'].split('%s', 1)
+        if len(table) == 1:
+            ret.append('\\def\\fnum@table{%s}\n' % self.escape(table[0]).strip())
+        else:
+            definition = escape_abbr(self.escape(table[0]))
+            ret.append(self.babel_renewcommand('\\tablename', definition))
+            ret.append('\\makeatletter\n')
+            ret.append('\\def\\fnum@table{\\tablename\\thetable{}%s}\n' %
+                       self.escape(table[1]))
+            ret.append('\\makeatother\n')
+
+        codeblock = self.builder.config.numfig_format['code-block'].split('%s', 1)
+        if len(codeblock) == 1:
+            pass  # FIXME
+        else:
+            definition = self.escape(codeblock[0]).strip()
+            ret.append(self.babel_renewcommand('\\literalblockname', definition))
+            if codeblock[1]:
+                pass  # FIXME
+
+        return ''.join(ret)
+
+
+# Import old modules here for compatibility
+from sphinx.builders.latex import constants  # NOQA
+from sphinx.builders.latex.util import ExtBabel  # NOQA
+
+
+deprecated_alias('sphinx.writers.latex',
+                 {
+                     'ADDITIONAL_SETTINGS': constants.ADDITIONAL_SETTINGS,
+                     'DEFAULT_SETTINGS': constants.DEFAULT_SETTINGS,
+                     'LUALATEX_DEFAULT_FONTPKG': constants.LUALATEX_DEFAULT_FONTPKG,
+                     'PDFLATEX_DEFAULT_FONTPKG': constants.PDFLATEX_DEFAULT_FONTPKG,
+                     'SHORTHANDOFF': constants.SHORTHANDOFF,
+                     'XELATEX_DEFAULT_FONTPKG': constants.XELATEX_DEFAULT_FONTPKG,
+                     'XELATEX_GREEK_DEFAULT_FONTPKG': constants.XELATEX_GREEK_DEFAULT_FONTPKG,
+                     'ExtBabel': ExtBabel,
+                 },
+                 RemovedInSphinx40Warning,
+                 {
+                     'ADDITIONAL_SETTINGS':
+                     'sphinx.builders.latex.constants.ADDITIONAL_SETTINGS',
+                     'DEFAULT_SETTINGS':
+                     'sphinx.builders.latex.constants.DEFAULT_SETTINGS',
+                     'LUALATEX_DEFAULT_FONTPKG':
+                     'sphinx.builders.latex.constants.LUALATEX_DEFAULT_FONTPKG',
+                     'PDFLATEX_DEFAULT_FONTPKG':
+                     'sphinx.builders.latex.constants.PDFLATEX_DEFAULT_FONTPKG',
+                     'SHORTHANDOFF':
+                     'sphinx.builders.latex.constants.SHORTHANDOFF',
+                     'XELATEX_DEFAULT_FONTPKG':
+                     'sphinx.builders.latex.constants.XELATEX_DEFAULT_FONTPKG',
+                     'XELATEX_GREEK_DEFAULT_FONTPKG':
+                     'sphinx.builders.latex.constants.XELATEX_GREEK_DEFAULT_FONTPKG',
+                     'ExtBabel': 'sphinx.builders.latex.util.ExtBabel',
+                 })
 
 # FIXME: Workaround to avoid circular import
-# See: https://github.com/sphinx-doc/sphinx/issues/5433
-from sphinx.builders.latex.nodes import (  # ruff: ignore[module-import-not-at-top-of-file]  # isort:skip
-    HYPERLINK_SUPPORT_NODES,
-    captioned_literal_block,
-    footnotetext,
-)
+# refs: https://github.com/sphinx-doc/sphinx/issues/5433
+from sphinx.builders.latex.nodes import HYPERLINK_SUPPORT_NODES, captioned_literal_block, footnotetext  # NOQA

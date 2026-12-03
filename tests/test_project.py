@@ -1,106 +1,84 @@
-"""Tests project module."""
+"""
+    test_project
+    ~~~~~~~~~~~~
 
-from __future__ import annotations
+    Tests project module.
 
-from pathlib import Path
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from collections import OrderedDict
 
 import pytest
 
 from sphinx.project import Project
-
-if TYPE_CHECKING:
-    from sphinx.testing.util import SphinxTestApp
-
-DOCNAMES = {
-    'autodoc',
-    'bom',
-    'extapi',
-    'extensions',
-    'footnote',
-    'images',
-    'includes',
-    'index',
-    'lists',
-    'markup',
-    'math',
-    'objects',
-    'subdir/excluded',
-    'subdir/images',
-    'subdir/includes',
-}
-SUBDIR_DOCNAMES = {'subdir/excluded', 'subdir/images', 'subdir/includes'}
+from sphinx.testing.comparer import PathComparer
 
 
-def test_project_discover_basic(rootdir: Path) -> None:
+def test_project_discover(rootdir):
+    project = Project(rootdir / 'test-root', {})
+
+    docnames = {'autodoc', 'bom', 'extapi', 'extensions', 'footnote', 'images',
+                'includes', 'index', 'lists', 'markup', 'math', 'objects',
+                'subdir/excluded', 'subdir/images', 'subdir/includes'}
+    subdir_docnames = {'subdir/excluded', 'subdir/images', 'subdir/includes'}
+
     # basic case
-    project = Project(rootdir / 'test-root', ['.txt'])
-    assert project.discover() == DOCNAMES
-
-
-def test_project_discover_exclude_patterns(rootdir: Path) -> None:
-    project = Project(rootdir / 'test-root', ['.txt'])
+    project.source_suffix = ['.txt']
+    assert project.discover() == docnames
 
     # exclude_paths option
-    assert project.discover(['subdir/*']) == DOCNAMES - SUBDIR_DOCNAMES
-    assert project.discover(['.txt', 'subdir/*']) == DOCNAMES - SUBDIR_DOCNAMES
+    assert project.discover(['subdir/*']) == docnames - subdir_docnames
 
+    # exclude_patterns
+    assert project.discover(['.txt', 'subdir/*']) == docnames - subdir_docnames
 
-def test_project_discover_multiple_suffixes(rootdir: Path) -> None:
     # multiple source_suffixes
-    project = Project(rootdir / 'test-root', ['.txt', '.foo'])
-    assert project.discover() == DOCNAMES | {'otherext'}
+    project.source_suffix = ['.txt', '.foo']
+    assert project.discover() == docnames | {'otherext'}
 
-
-def test_project_discover_complicated_suffix(rootdir: Path) -> None:
     # complicated source_suffix
-    project = Project(rootdir / 'test-root', ['.foo.png'])
+    project.source_suffix = ['.foo.png']
     assert project.discover() == {'img'}
 
-
-def test_project_discover_templates_path(rootdir: Path) -> None:
     # templates_path
-    project = Project(rootdir / 'test-root', ['.html'])
-    assert project.discover() == {
-        '_templates/layout',
-        '_templates/customsb',
-        '_templates/contentssb',
-    }
+    project.source_suffix = ['.html']
+    assert project.discover() == {'_templates/layout',
+                                  '_templates/customsb',
+                                  '_templates/contentssb'}
 
     assert project.discover(['_templates']) == set()
 
 
-def test_project_path2doc(rootdir: Path) -> None:
-    project = Project(rootdir / 'test-basic', {'.rst': 'restructuredtext'})
+@pytest.mark.sphinx(testroot='basic')
+def test_project_path2doc(app):
+    project = Project(app.srcdir, app.config.source_suffix)
     assert project.path2doc('index.rst') == 'index'
     assert project.path2doc('index.foo') is None  # unknown extension
     assert project.path2doc('index.foo.rst') == 'index.foo'
     assert project.path2doc('index') is None
     assert project.path2doc('path/to/index.rst') == 'path/to/index'
-    assert project.path2doc(rootdir / 'test-basic' / 'to/index.rst') == 'to/index'
+    assert project.path2doc(app.srcdir / 'to/index.rst') == 'to/index'
 
 
-@pytest.mark.sphinx(
-    'html',
-    testroot='basic',
-    srcdir='project_doc2path',
-)
-def test_project_doc2path(app: SphinxTestApp) -> None:
-    source_suffix = {'.rst': 'restructuredtext', '.txt': 'restructuredtext'}
+@pytest.mark.sphinx(srcdir='project_doc2path', testroot='basic')
+def test_project_doc2path(app):
+    source_suffix = OrderedDict([('.rst', 'restructuredtext'),
+                                 ('.txt', 'restructuredtext')])
 
     project = Project(app.srcdir, source_suffix)
-    project.discover()
-
-    # absolute path
-    assert project.doc2path('index', absolute=True) == app.srcdir / 'index.rst'
-
-    # relative path
-    assert project.doc2path('index', absolute=False) == Path('index.rst')
+    assert project.doc2path('index') == (app.srcdir / 'index.rst')
 
     # first source_suffix is used for missing file
-    assert project.doc2path('foo', absolute=False) == Path('foo.rst')
+    assert project.doc2path('foo') == (app.srcdir / 'foo.rst')
 
     # matched source_suffix is used if exists
-    (app.srcdir / 'bar.txt').touch()
-    project.discover()
-    assert project.doc2path('bar', absolute=False) == Path('bar.txt')
+    (app.srcdir / 'foo.txt').write_text('')
+    assert project.doc2path('foo') == (app.srcdir / 'foo.txt')
+
+    # absolute path
+    assert project.doc2path('index', basedir=True) == (app.srcdir / 'index.rst')
+
+    # relative path
+    assert project.doc2path('index', basedir=False) == 'index.rst'

@@ -2,8 +2,7 @@
 
 i18n with seealso
 ============================
-.. https://github.com/sphinx-doc/sphinx/issues/960
-   directive-seelaso-ignored-in-the-gettext
+.. #960 directive-seelaso-ignored-in-the-gettext
 
 .. seealso:: short text 1
 

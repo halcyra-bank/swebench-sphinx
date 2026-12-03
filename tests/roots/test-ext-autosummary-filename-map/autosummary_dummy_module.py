@@ -1,11 +1,9 @@
-from __future__ import annotations
-
-from os import path
+from os import path  # NOQA
 from typing import Union
 
 
 class Foo:
-    class Bar:  # ruff: ignore[undocumented-public-nested-class]
+    class Bar:
         pass
 
     def __init__(self):
@@ -19,5 +17,5 @@ class Foo:
         pass
 
 
-def bar(x: int | str, y: int = 1) -> None:
+def bar(x: Union[int, str], y: int = 1) -> None:
     pass

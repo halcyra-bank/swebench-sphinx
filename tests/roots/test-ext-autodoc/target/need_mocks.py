@@ -1,18 +1,18 @@
-import missing_module
-import missing_package1.missing_module1
-import sphinx.missing_module4
-from missing_module import missing_name
-from missing_package2 import missing_module2
-from missing_package3.missing_module3 import (
-    missing_name,  # ruff: ignore[redefined-while-unused]
-)
-from sphinx.missing_module4 import missing_name2
+
+import missing_module   # NOQA
+import missing_package1.missing_module1   # NOQA
+from missing_module import missing_name   # NOQA
+from missing_package2 import missing_module2   # NOQA
+from missing_package3.missing_module3 import missing_name   # NOQA
+
+import sphinx.missing_module4   # NOQA
+from sphinx.missing_module4 import missing_name2   # NOQA
 
 
-@missing_name(int)
-def decorated_function():
-    """decorated_function docstring"""
-    return None  # ruff: ignore[unnecessary-return-none]
+@missing_name
+def decoratedFunction():
+    """decoratedFunction docstring"""
+    return None
 
 
 def func(arg: missing_module.Class):
@@ -20,25 +20,12 @@ def func(arg: missing_module.Class):
     pass
 
 
-class TestAutodoc:
+class TestAutodoc(object):
     """TestAutodoc docstring."""
-
-    #: docstring
-    Alias = missing_module2.Class
-
     @missing_name
-    def decorated_method(self):
-        """TestAutodoc::decorated_method docstring"""
-        return None  # ruff: ignore[unnecessary-return-none]
-
-
-class Inherited(missing_module.Class):
-    """docstring"""
-
-    pass
+    def decoratedMethod(self):
+        """TestAutodoc::decoratedMethod docstring"""
+        return None
 
 
 sphinx.missing_module4.missing_function(len(missing_name2))
-
-#: docstring
-Alias = missing_module2.Class
