@@ -169,7 +169,7 @@ class CheckExternalLinksBuilder(Builder):
                     found = check_anchor(response, unquote(anchor))
 
                     if not found:
-                        raise Exception(__("Anchor '%s' not found") % anchor)
+                        raise Exception(__("Anchor '%s' not found. HTTP error: %s") % (anchor, response.status_code))
                 else:
                     try:
                         # try a HEAD request first, which should be easier on
