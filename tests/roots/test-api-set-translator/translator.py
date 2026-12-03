@@ -1,5 +1,5 @@
-from sphinx.writers.html import HTML5Translator
+from sphinx.writers.html import HTMLTranslator
 
 
-class ExtHTMLTranslator(HTML5Translator):
+class ExtHTMLTranslator(HTMLTranslator):
     pass

@@ -2,7 +2,7 @@
 
 .. currentmodule:: sphinxcontrib.websupport
 
-The WebSupport class
+The WebSupport Class
 ====================
 
 .. class:: WebSupport

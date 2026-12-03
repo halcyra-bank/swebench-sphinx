@@ -73,15 +73,13 @@ shown right after the corresponding link, in parentheses.  You can change that
 behavior by adding the following code at the end of your ``conf.py``:
 
 .. code-block:: python
-   :caption: docs/source/conf.py
 
    # EPUB options
    epub_show_urls = 'footnote'
 
 With this configuration value, and after running ``make epub`` again, you will
 notice that URLs appear now as footnotes, which avoids cluttering the text.
-Sweet! Read on to explore :doc:`other ways to customize
-Sphinx </tutorial/more-sphinx-customization>`.
+Sweet!
 
 .. note::
 

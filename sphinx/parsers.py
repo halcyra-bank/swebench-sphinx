@@ -1,96 +1,97 @@
-"""A Base class for additional parsers."""
+"""
+    sphinx.parsers
+    ~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    A Base class for additional parsers.
 
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+import warnings
+from typing import TYPE_CHECKING, Any, Dict, List, Type, Union
 
 import docutils.parsers
 import docutils.parsers.rst
-import docutils.statemachine
+from docutils import nodes
 from docutils.parsers.rst import states
 from docutils.statemachine import StringList
+from docutils.transforms import Transform
 from docutils.transforms.universal import SmartQuotes
 
-from sphinx.deprecation import _deprecation_warning
-from sphinx.util.rst import _append_epilogue, _prepend_prologue
+from sphinx.deprecation import RemovedInSphinx50Warning
+from sphinx.util.rst import append_epilog, prepend_prolog
 
 if TYPE_CHECKING:
-    from docutils import nodes
-    from docutils.transforms import Transform
-
     from sphinx.application import Sphinx
-    from sphinx.config import Config
-    from sphinx.environment import BuildEnvironment
-    from sphinx.util.typing import ExtensionMetadata
 
 
 class Parser(docutils.parsers.Parser):
-    """A base class for source parsers.
+    """
+    A base class of source parsers.  The additional parsers should inherit this class instead
+    of ``docutils.parsers.Parser``.  Compared with ``docutils.parsers.Parser``, this class
+    improves accessibility to Sphinx APIs.
 
-    Additional parsers should inherit from this class instead of
-    ``docutils.parsers.Parser``.
-    This class provides access to core Sphinx objects; *config* and *env*.
+    The subclasses can access the following objects and functions:
+
+    self.app
+        The application object (:class:`sphinx.application.Sphinx`)
+    self.config
+        The config object (:class:`sphinx.config.Config`)
+    self.env
+        The environment object (:class:`sphinx.environment.BuildEnvironment`)
+    self.warn()
+        Emit a warning. (Same as :meth:`sphinx.application.Sphinx.warn()`)
+    self.info()
+        Emit an info message. (Same as :meth:`sphinx.application.Sphinx.info()`)
+
+    .. deprecated:: 1.6
+       ``warn()`` and ``info()`` is deprecated.  Use :mod:`sphinx.util.logging` instead.
+    .. deprecated:: 3.0
+       parser.app is deprecated.
     """
 
-    _config: Config
-    _env: BuildEnvironment
-
-    @property
-    def config(self) -> Config:
-        """The config object."""
-        cls_module = self.__class__.__module__
-        cls_name = self.__class__.__qualname__
-        _deprecation_warning(cls_module, f'{cls_name}.config', remove=(10, 0))
-        return self._config
-
-    @property
-    def env(self) -> BuildEnvironment:
-        """The environment object."""
-        cls_module = self.__class__.__module__
-        cls_name = self.__class__.__qualname__
-        _deprecation_warning(cls_module, f'{cls_name}.env', remove=(10, 0))
-        return self._env
-
-    def set_application(self, app: Sphinx) -> None:
+    def set_application(self, app: "Sphinx") -> None:
         """set_application will be called from Sphinx to set app and other instance variables
 
         :param sphinx.application.Sphinx app: Sphinx application object
         """
-        cls_module = self.__class__.__module__
-        cls_name = self.__class__.__qualname__
-        _deprecation_warning(cls_module, f'{cls_name}.set_application', remove=(10, 0))
-        self._config = app.config
-        self._env = app.env
+        self._app = app
+        self.config = app.config
+        self.env = app.env
+
+    @property
+    def app(self) -> "Sphinx":
+        warnings.warn('parser.app is deprecated.', RemovedInSphinx50Warning, stacklevel=2)
+        return self._app
 
 
 class RSTParser(docutils.parsers.rst.Parser, Parser):
     """A reST parser for Sphinx."""
 
-    def get_transforms(self) -> list[type[Transform]]:
-        """Sphinx's reST parser replaces a transform class for smart-quotes by its own
+    def get_transforms(self) -> List[Type[Transform]]:
+        """
+        Sphinx's reST parser replaces a transform class for smart-quotes by its own
 
         refs: sphinx.io.SphinxStandaloneReader
         """
-        transforms = super(RSTParser, RSTParser()).get_transforms()
+        transforms = super().get_transforms()
         transforms.remove(SmartQuotes)
         return transforms
 
-    def parse(self, inputstring: str | StringList, document: nodes.document) -> None:
+    def parse(self, inputstring: Union[str, StringList], document: nodes.document) -> None:
         """Parse text and generate a document tree."""
-        self.setup_parse(inputstring, document)  # type: ignore[arg-type]
+        self.setup_parse(inputstring, document)  # type: ignore
         self.statemachine = states.RSTStateMachine(
             state_classes=self.state_classes,
             initial_state=self.initial_state,
-            debug=document.reporter.debug_flag,
-        )
+            debug=document.reporter.debug_flag)
 
         # preprocess inputstring
         if isinstance(inputstring, str):
             lines = docutils.statemachine.string2lines(
-                inputstring,
-                tab_width=document.settings.tab_width,
-                convert_whitespace=True,
-            )
+                inputstring, tab_width=document.settings.tab_width,
+                convert_whitespace=True)
 
             inputlines = StringList(lines, document.current_source)
         else:
@@ -101,12 +102,12 @@ class RSTParser(docutils.parsers.rst.Parser, Parser):
         self.finish_parse()
 
     def decorate(self, content: StringList) -> None:
-        """Preprocess reStructuredText content before parsing."""
-        _prepend_prologue(content, self._config.rst_prolog)
-        _append_epilogue(content, self._config.rst_epilog)
+        """Preprocess reST content before parsing."""
+        prepend_prolog(content, self.config.rst_prolog)
+        append_epilog(content, self.config.rst_epilog)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app: "Sphinx") -> Dict[str, Any]:
     app.add_source_parser(RSTParser)
 
     return {

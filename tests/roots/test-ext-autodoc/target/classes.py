@@ -1,7 +1,5 @@
-from __future__ import annotations
-
 from inspect import Parameter, Signature
-from typing import List, Union  # ruff: ignore[deprecated-import]
+from typing import List, Union
 
 
 class Foo:
@@ -19,24 +17,15 @@ class Baz:
 
 
 class Qux:
-    __signature__ = Signature(
-        parameters=[
-            Parameter('foo', Parameter.POSITIONAL_OR_KEYWORD),
-            Parameter('bar', Parameter.POSITIONAL_OR_KEYWORD),
-        ]
-    )
+    __signature__ = Signature(parameters=[Parameter('foo', Parameter.POSITIONAL_OR_KEYWORD),
+                                          Parameter('bar', Parameter.POSITIONAL_OR_KEYWORD)])
 
     def __init__(self, x, y):
         pass
 
 
-class Quux(List[Union[int, float]]):  # ruff: ignore[non-pep585-annotation, non-pep604-annotation-union]
+class Quux(List[Union[int, float]]):
     """A subclass of List[Union[int, float]]"""
-
-    pass
-
-
-class Corge(Quux):
     pass
 
 
@@ -44,6 +33,3 @@ Alias = Foo
 
 #: docstring
 OtherAlias = Bar
-
-#: docstring
-IntAlias = int

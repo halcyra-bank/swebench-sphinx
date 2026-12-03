@@ -1,4 +1,3 @@
-class Foo:
+class Foo(object):
     """Dummy class Foo."""
-
     pass

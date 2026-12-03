@@ -10,17 +10,12 @@ meta keywords
 Stemmer
 =======
 
-bat
+zfs
 findthisstemmedkey
 
 textinheading
 
 International
-
-.. tip::
-   :class: no-search
-
-   bat cat
 
 .. toctree::
 

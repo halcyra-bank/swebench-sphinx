@@ -2,7 +2,8 @@ Documentation.addTranslations({
     "locale": "fr_FR",
     "messages": {
         "%(filename)s &#8212; %(docstitle)s": "",
-        "&#169; %(copyright_prefix)s %(copyright)s.": "",
+        "&#169; <a href=\"%(path)s\">Copyright</a> %(copyright)s.": "",
+        "&#169; Copyright %(copyright)s.": "",
         ", in ": "",
         "About these documents": "",
         "Automatically generated list of changes in version %(version)s": "",
@@ -20,7 +21,7 @@ Documentation.addTranslations({
         "Go": "",
         "Hide Search Matches": "",
         "Index": "",
-        "Index &#x2013; %(key)s": "",
+        "Index &ndash; %(key)s": "",
         "Index pages by letter": "",
         "Indices and tables:": "",
         "Last updated on %(last_updated)s.": "",
@@ -29,6 +30,8 @@ Documentation.addTranslations({
         "Next topic": "",
         "Other changes": "",
         "Overview": "",
+        "Permalink to this definition": "",
+        "Permalink to this headline": "",
         "Please activate JavaScript to enable the search\n    functionality.": "",
         "Preparing search...": "",
         "Previous topic": "",
@@ -36,11 +39,7 @@ Documentation.addTranslations({
         "Search": "",
         "Search Page": "",
         "Search Results": "",
-        "Search finished, found one page matching the search query.": [
-            "",
-            "",
-            ""
-        ],
+        "Search finished, found %s page(s) matching the search query.": "",
         "Search within %(docstitle)s": "",
         "Searching": "",
         "Searching for multiple words only shows matches that contain\n    all words.": "",
@@ -60,5 +59,5 @@ Documentation.addTranslations({
         "search this documentation": "",
         "the documentation for": ""
     },
-    "plural_expr": "(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2"
+    "plural_expr": "(n > 1)"
 });

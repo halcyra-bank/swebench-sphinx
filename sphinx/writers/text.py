@@ -1,16 +1,22 @@
-"""Custom docutils writer for plain text."""
+"""
+    sphinx.writers.text
+    ~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Custom docutils writer for plain text.
 
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 import math
 import os
 import re
 import textwrap
-from itertools import chain, groupby, pairwise
-from typing import TYPE_CHECKING, cast
+from itertools import chain, groupby
+from typing import (TYPE_CHECKING, Any, Dict, Generator, Iterable, List, Optional, Set, Tuple,
+                    Union, cast)
 
-import docutils
 from docutils import nodes, writers
+from docutils.nodes import Element, Node, Text
 from docutils.utils import column_width
 
 from sphinx import addnodes
@@ -18,11 +24,6 @@ from sphinx.locale import _, admonitionlabels
 from sphinx.util.docutils import SphinxTranslator
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
-    from typing import Any, ClassVar
-
-    from docutils.nodes import Element, Text
-
     from sphinx.builders.text import TextBuilder
 
 
@@ -30,25 +31,21 @@ class Cell:
     """Represents a cell in a table.
     It can span multiple columns or multiple lines.
     """
-
-    def __init__(self, text: str = '', rowspan: int = 1, colspan: int = 1) -> None:
+    def __init__(self, text: str = "", rowspan: int = 1, colspan: int = 1) -> None:
         self.text = text
-        self.wrapped: list[str] = []
+        self.wrapped: List[str] = []
         self.rowspan = rowspan
         self.colspan = colspan
-        self.col: int | None = None
-        self.row: int | None = None
+        self.col: Optional[int] = None
+        self.row: Optional[int] = None
 
     def __repr__(self) -> str:
-        return (
-            f'<Cell {self.text!r} {self.row}v{self.rowspan}/{self.col}>{self.colspan}>'
+        return "<Cell {!r} {}v{}/{}>{}>".format(
+            self.text, self.row, self.rowspan, self.col, self.colspan
         )
 
     def __hash__(self) -> int:
         return hash((self.col, self.row))
-
-    def __bool__(self) -> bool:
-        return bool(self.text) and self.col is not None and self.row is not None
 
     def wrap(self, width: int) -> None:
         self.wrapped = my_wrap(self.text, width)
@@ -100,11 +97,10 @@ class Table:
        +--------+--------+
 
     """
-
-    def __init__(self, colwidth: list[int] | None = None) -> None:
-        self.lines: list[list[Cell]] = []
+    def __init__(self, colwidth: List[int] = None) -> None:
+        self.lines: List[List[Cell]] = []
         self.separator = 0
-        self.colwidth: list[int] = colwidth if colwidth is not None else []
+        self.colwidth: List[int] = (colwidth if colwidth is not None else [])
         self.current_line = 0
         self.current_col = 0
 
@@ -130,13 +126,13 @@ class Table:
         self[self.current_line, self.current_col] = cell
         self.current_col += cell.colspan
 
-    def __getitem__(self, pos: tuple[int, int]) -> Cell:
+    def __getitem__(self, pos: Tuple[int, int]) -> Cell:
         line, col = pos
         self._ensure_has_line(line + 1)
         self._ensure_has_column(col + 1)
         return self.lines[line][col]
 
-    def __setitem__(self, pos: tuple[int, int], cell: Cell) -> None:
+    def __setitem__(self, pos: Tuple[int, int], cell: Cell) -> None:
         line, col = pos
         self._ensure_has_line(line + cell.rowspan)
         self._ensure_has_column(col + cell.colspan)
@@ -153,29 +149,26 @@ class Table:
     def _ensure_has_column(self, col: int) -> None:
         for line in self.lines:
             while len(line) < col:
-                line.append(Cell())
+                line.append(None)
 
     def __repr__(self) -> str:
-        return '\n'.join(map(repr, self.lines))
+        return "\n".join(repr(line) for line in self.lines)
 
-    def cell_width(self, cell: Cell, source: list[int]) -> int:
+    def cell_width(self, cell: Cell, source: List[int]) -> int:
         """Give the cell width, according to the given source (either
         ``self.colwidth`` or ``self.measured_widths``).
         This takes into account cells spanning multiple columns.
         """
-        if cell.row is None or cell.col is None:
-            msg = 'Cell co-ordinates have not been set'
-            raise ValueError(msg)
         width = 0
         for i in range(self[cell.row, cell.col].colspan):
             width += source[cell.col + i]
         return width + (cell.colspan - 1) * 3
 
     @property
-    def cells(self) -> Iterator[Cell]:
-        seen: set[Cell] = set()
-        for line in self.lines:
-            for cell in line:
+    def cells(self) -> Generator[Cell, None, None]:
+        seen: Set[Cell] = set()
+        for lineno, line in enumerate(self.lines):
+            for colno, cell in enumerate(line):
                 if cell and cell not in seen:
                     yield cell
                     seen.add(cell)
@@ -189,14 +182,11 @@ class Table:
             cell.wrap(width=self.cell_width(cell, self.colwidth))
             if not cell.wrapped:
                 continue
-            if cell.row is None or cell.col is None:
-                msg = 'Cell co-ordinates have not been set'
-                raise ValueError(msg)
             width = math.ceil(max(column_width(x) for x in cell.wrapped) / cell.colspan)
             for col in range(cell.col, cell.col + cell.colspan):
                 self.measured_widths[col] = max(self.measured_widths[col], width)
 
-    def physical_lines_for_line(self, line: list[Cell]) -> int:
+    def physical_lines_for_line(self, line: List[Cell]) -> int:
         """For a given line, compute the number of physical lines it spans
         due to text wrapping.
         """
@@ -209,58 +199,55 @@ class Table:
         out = []
         self.rewrap()
 
-        def writesep(char: str = '-', lineno: int | None = None) -> str:
+        def writesep(char: str = "-", lineno: Optional[int] = None) -> str:
             """Called on the line *before* lineno.
             Called with no *lineno* for the last sep.
             """
-            out: list[str] = []
+            out: List[str] = []
             for colno, width in enumerate(self.measured_widths):
                 if (
-                    lineno is not None
-                    and lineno > 0
-                    and self[lineno, colno] is self[lineno - 1, colno]
+                    lineno is not None and
+                    lineno > 0 and
+                    self[lineno, colno] is self[lineno - 1, colno]
                 ):
-                    out.append(' ' * (width + 2))
+                    out.append(" " * (width + 2))
                 else:
                     out.append(char * (width + 2))
-            head = '+' if out[0][0] == '-' else '|'
-            tail = '+' if out[-1][0] == '-' else '|'
+            head = "+" if out[0][0] == "-" else "|"
+            tail = "+" if out[-1][0] == "-" else "|"
             glue = [
-                '+' if left[0] == '-' or right[0] == '-' else '|'
-                for left, right in pairwise(out)
+                "+" if left[0] == "-" or right[0] == "-" else "|"
+                for left, right in zip(out, out[1:])
             ]
             glue.append(tail)
-            return head + ''.join(chain.from_iterable(zip(out, glue, strict=False)))
+            return head + "".join(chain.from_iterable(zip(out, glue)))
 
         for lineno, line in enumerate(self.lines):
             if self.separator and lineno == self.separator:
-                out.append(writesep('=', lineno))
+                out.append(writesep("=", lineno))
             else:
-                out.append(writesep('-', lineno))
+                out.append(writesep("-", lineno))
             for physical_line in range(self.physical_lines_for_line(line)):
-                linestr = ['|']
+                linestr = ["|"]
                 for colno, cell in enumerate(line):
                     if cell.col != colno:
                         continue
-                    if lineno != cell.row:  # ruff: ignore[if-with-same-arms]
-                        physical_text = ''
+                    if lineno != cell.row:
+                        physical_text = ""
                     elif physical_line >= len(cell.wrapped):
-                        physical_text = ''
+                        physical_text = ""
                     else:
                         physical_text = cell.wrapped[physical_line]
                     adjust_len = len(physical_text) - column_width(physical_text)
                     linestr.append(
-                        ' '
-                        + physical_text.ljust(
-                            self.cell_width(cell, self.measured_widths)
-                            + 1
-                            + adjust_len,
-                        )
-                        + '|',
+                        " " +
+                        physical_text.ljust(
+                            self.cell_width(cell, self.measured_widths) + 1 + adjust_len
+                        ) + "|"
                     )
-                out.append(''.join(linestr))
-        out.append(writesep('-'))
-        return '\n'.join(out)
+                out.append("".join(linestr))
+        out.append(writesep("-"))
+        return "\n".join(out)
 
 
 class TextWrapper(textwrap.TextWrapper):
@@ -270,17 +257,17 @@ class TextWrapper(textwrap.TextWrapper):
         r'(\s+|'                                  # any whitespace
         r'(?<=\s)(?::[a-z-]+:)?`\S+|'             # interpreted text start
         r'[^\s\w]*\w+[a-zA-Z]-(?=\w+[a-zA-Z])|'   # hyphenated words
-        r'(?<=[\w\!\"\'\&\.\,\?])-{2,}(?=\w))'    # em-dash
-    )  # fmt: skip
+        r'(?<=[\w\!\"\'\&\.\,\?])-{2,}(?=\w))')   # em-dash
 
-    def _wrap_chunks(self, chunks: list[str]) -> list[str]:
-        """The original _wrap_chunks uses len() to calculate width.
+    def _wrap_chunks(self, chunks: List[str]) -> List[str]:
+        """_wrap_chunks(chunks : [string]) -> [string]
 
+        The original _wrap_chunks uses len() to calculate width.
         This method respects wide/fullwidth characters for width adjustment.
         """
-        lines: list[str] = []
+        lines: List[str] = []
         if self.width <= 0:
-            raise ValueError('invalid width %r (must be > 0)' % self.width)
+            raise ValueError("invalid width %r (must be > 0)" % self.width)
 
         chunks.reverse()
 
@@ -293,25 +280,25 @@ class TextWrapper(textwrap.TextWrapper):
             else:
                 indent = self.initial_indent
 
-            # Note that column_width(x) > len(x) is possible,
-            # but _handle_long_word() handles negative widths.
             width = self.width - column_width(indent)
 
-            if self.drop_whitespace and not chunks[-1].strip() and lines:
+            if self.drop_whitespace and chunks[-1].strip() == '' and lines:
                 del chunks[-1]
 
             while chunks:
-                chunk_width = column_width(chunks[-1])
-                if cur_len + chunk_width <= width:
+                l = column_width(chunks[-1])
+
+                if cur_len + l <= width:
                     cur_line.append(chunks.pop())
-                    cur_len += chunk_width
+                    cur_len += l
+
                 else:
                     break
 
             if chunks and column_width(chunks[-1]) > width:
                 self._handle_long_word(chunks, cur_line, cur_len, width)
 
-            if self.drop_whitespace and cur_line and not cur_line[-1].strip():
+            if self.drop_whitespace and cur_line and cur_line[-1].strip() == '':
                 del cur_line[-1]
 
             if cur_line:
@@ -319,104 +306,83 @@ class TextWrapper(textwrap.TextWrapper):
 
         return lines
 
-    @staticmethod
-    def _find_break_end(word: str, space_left: int) -> int:
-        """Break word by Unicode width instead of len(word).
+    def _break_word(self, word: str, space_left: int) -> Tuple[str, str]:
+        """_break_word(word : string, space_left : int) -> (string, string)
 
-        The returned position 'end' satisfies::
-
-            assert column_width(word[:end]) <= space_left
-            assert end == len(word) or column_width(word[:end+1]) > space_left
+        Break line by unicode width instead of len(word).
         """
         total = 0
-        for end, c in enumerate(word, start=1):
+        for i, c in enumerate(word):
             total += column_width(c)
             if total > space_left:
-                return end - 1
-        return len(word)
+                return word[:i - 1], word[i - 1:]
+        return word, ''
 
-    def _split(self, text: str) -> list[str]:
-        """Override original method that only split by 'wordsep_re'.
+    def _split(self, text: str) -> List[str]:
+        """_split(text : string) -> [string]
 
+        Override original method that only split by 'wordsep_re'.
         This '_split' splits wide-characters into chunks by one character.
         """
-        chunks: list[str] = []
-        for chunk in super()._split(text):
-            for w, g in groupby(chunk, _column_width_safe):
-                if w <= 1:
-                    chunks += super()._split(''.join(g))
+        def split(t: str) -> List[str]:
+            return super(TextWrapper, self)._split(t)
+        chunks: List[str] = []
+        for chunk in split(text):
+            for w, g in groupby(chunk, column_width):
+                if w == 1:
+                    chunks.extend(split(''.join(g)))
                 else:
-                    chunks += g
+                    chunks.extend(list(g))
         return chunks
 
-    def _handle_long_word(
-        self, reversed_chunks: list[str], cur_line: list[str], cur_len: int, width: int
-    ) -> None:
-        """Override using self._find_break() instead of str.find()."""
-        # Make sure at least one character is stripped off on every pass.
-        #
-        # Do NOT use space_left = max(width - cur_len, 1) as corner cases
-        # with "self.drop_whitespace == False" and "self.width == 1" fail.
-        space_left = 1 if width < 1 else (width - cur_len)
+    def _handle_long_word(self, reversed_chunks: List[str], cur_line: List[str],
+                          cur_len: int, width: int) -> None:
+        """_handle_long_word(chunks : [string],
+                             cur_line : [string],
+                             cur_len : int, width : int)
 
+        Override original method for using self._break_word() instead of slice.
+        """
+        space_left = max(width - cur_len, 1)
         if self.break_long_words:
-            # Some characters may have len(X) < space_left < column_width(X)
-            # so we should only wrap chunks for which len(X) > space_left.
-            end = space_left
-            chunk = reversed_chunks[-1]
-            if space_left > 0:
-                end = self._find_break_end(chunk, space_left)
-            if end == 0 and space_left:
-                # force processing at least one character
-                end = 1
-            cur_line.append(chunk[:end])
-            reversed_chunks[-1] = chunk[end:]
+            l, r = self._break_word(reversed_chunks[-1], space_left)
+            cur_line.append(l)
+            reversed_chunks[-1] = r
+
         elif not cur_line:
             cur_line.append(reversed_chunks.pop())
-
-
-def _column_width_safe(x: str) -> int:
-    # Handle characters that are 0-width. We should refine
-    # the grouping to prevent splitting a word at combining
-    # characters or in a group of combining characters with
-    # at most one non-combining character as the combining
-    # characters may act on the right or left character.
-    #
-    # See https://github.com/sphinx-doc/sphinx/issues/13741.
-    return max(1, column_width(x))
 
 
 MAXWIDTH = 70
 STDINDENT = 3
 
 
-def my_wrap(text: str, width: int = MAXWIDTH, **kwargs: Any) -> list[str]:
+def my_wrap(text: str, width: int = MAXWIDTH, **kwargs: Any) -> List[str]:
     w = TextWrapper(width=width, **kwargs)
     return w.wrap(text)
 
 
-class TextWriter(writers.Writer):  # type: ignore[type-arg]
+class TextWriter(writers.Writer):
     supported = ('text',)
     settings_spec = ('No options here.', '', ())
-    settings_defaults: ClassVar[dict[str, Any]] = {}
+    settings_defaults: Dict = {}
 
-    output: str
+    output: str = None
 
-    def __init__(self, builder: TextBuilder) -> None:
+    def __init__(self, builder: "TextBuilder") -> None:
         super().__init__()
         self.builder = builder
 
     def translate(self) -> None:
-        assert isinstance(self.document, nodes.document)
         visitor = self.builder.create_translator(self.document, self.builder)
         self.document.walkabout(visitor)
-        self.output = cast('TextTranslator', visitor).body
+        self.output = cast(TextTranslator, visitor).body
 
 
 class TextTranslator(SphinxTranslator):
-    builder: TextBuilder
+    builder: "TextBuilder" = None
 
-    def __init__(self, document: nodes.document, builder: TextBuilder) -> None:
+    def __init__(self, document: nodes.document, builder: "TextBuilder") -> None:
         super().__init__(document, builder)
 
         newlines = self.config.text_newlines
@@ -429,20 +395,12 @@ class TextTranslator(SphinxTranslator):
         self.sectionchars = self.config.text_sectionchars
         self.add_secnumbers = self.config.text_add_secnumbers
         self.secnumber_suffix = self.config.text_secnumber_suffix
-        self.states: list[list[tuple[int, str | list[str]]]] = [[]]
+        self.states: List[List[Tuple[int, Union[str, List[str]]]]] = [[]]
         self.stateindent = [0]
-        self.list_counter: list[int] = []
+        self.list_counter: List[int] = []
         self.sectionlevel = 0
         self.lineblocklevel = 0
-        self.table: Table
-        self.in_production_list = False
-
-        self.context: list[str] = []
-        """Heterogeneous stack.
-
-        Used by visit_* and depart_* functions in conjunction with the tree
-        traversal. Make sure that the pops correspond to the pushes.
-        """
+        self.table: Table = None
 
     def add_text(self, text: str) -> None:
         self.states[-1].append((-1, text))
@@ -451,17 +409,12 @@ class TextTranslator(SphinxTranslator):
         self.states.append([])
         self.stateindent.append(indent)
 
-    def end_state(
-        self,
-        wrap: bool = True,
-        end: Sequence[str] | None = ('',),
-        first: str | None = None,
-    ) -> None:
+    def end_state(self, wrap: bool = True, end: List[str] = [''], first: str = None) -> None:
         content = self.states.pop()
         maxindent = sum(self.stateindent)
         indent = self.stateindent.pop()
-        result: list[tuple[int, list[str]]] = []
-        toformat: list[str] = []
+        result: List[Tuple[int, List[str]]] = []
+        toformat: List[str] = []
 
         def do_format() -> None:
             if not toformat:
@@ -473,13 +426,12 @@ class TextTranslator(SphinxTranslator):
             if end:
                 res += end
             result.append((indent, res))
-
         for itemindent, item in content:
             if itemindent == -1:
-                toformat.append(item)  # type: ignore[arg-type]
+                toformat.append(item)  # type: ignore
             else:
                 do_format()
-                result.append((indent + itemindent, item))  # type: ignore[arg-type]
+                result.append((indent + itemindent, item))  # type: ignore
                 toformat = []
         do_format()
         if first is not None and result:
@@ -498,11 +450,9 @@ class TextTranslator(SphinxTranslator):
 
     def depart_document(self, node: Element) -> None:
         self.end_state()
-        self.body = self.nl.join(
-            line and (' ' * indent + line)
-            for indent, lines in self.states[0]
-            for line in lines
-        )
+        self.body = self.nl.join(line and (' ' * indent + line)
+                                 for indent, lines in self.states[0]
+                                 for line in lines)
         # XXX header/footer?
 
     def visit_section(self, node: Element) -> None:
@@ -563,7 +513,7 @@ class TextTranslator(SphinxTranslator):
         else:
             char = '^'
         text = ''
-        text = ''.join(x[1] for x in self.states.pop() if x[0] == -1)  # type: ignore[misc]  # ty: ignore[no-matching-overload]
+        text = ''.join(x[1] for x in self.states.pop() if x[0] == -1)  # type: ignore
         if self.add_secnumbers:
             text = self.get_section_number_string(node) + text
         self.stateindent.pop()
@@ -651,147 +601,26 @@ class TextTranslator(SphinxTranslator):
     def depart_desc_returns(self, node: Element) -> None:
         pass
 
-    def _visit_sig_parameter_list(
-        self,
-        node: Element,
-        parameter_group: type[Element],
-        sig_open_paren: str,
-        sig_close_paren: str,
-    ) -> None:
-        """Visit a signature parameters or type parameters list.
-
-        The *parameter_group* value is the type of a child node acting as a required parameter
-        or as a set of contiguous optional parameters.
-        """
-        self.add_text(sig_open_paren)
-        self.is_first_param = True
-        self.optional_param_level = 0
-        self.params_left_at_level = 0
-        self.param_group_index = 0
-        # Counts as what we call a parameter group are either a required parameter, or a
-        # set of contiguous optional ones.
-        self.list_is_required_param = [
-            isinstance(c, parameter_group) for c in node.children
-        ]
-        self.required_params_left = sum(self.list_is_required_param)
-        self.param_separator = ', '
-        self.multi_line_parameter_list = node.get('multi_line_parameter_list', False)
-        self.trailing_comma = node.get('multi_line_trailing_comma', False)
-        if self.multi_line_parameter_list:
-            self.param_separator = self.param_separator.rstrip()
-        self.context.append(sig_close_paren)
-
-    def _depart_sig_parameter_list(self, node: Element) -> None:
-        sig_close_paren = self.context.pop()
-        self.add_text(sig_close_paren)
-
     def visit_desc_parameterlist(self, node: Element) -> None:
-        self._visit_sig_parameter_list(node, addnodes.desc_parameter, '(', ')')
+        self.add_text('(')
+        self.first_param = 1
 
     def depart_desc_parameterlist(self, node: Element) -> None:
-        self._depart_sig_parameter_list(node)
-
-    def visit_desc_type_parameter_list(self, node: Element) -> None:
-        self._visit_sig_parameter_list(node, addnodes.desc_type_parameter, '[', ']')
-
-    def depart_desc_type_parameter_list(self, node: Element) -> None:
-        self._depart_sig_parameter_list(node)
+        self.add_text(')')
 
     def visit_desc_parameter(self, node: Element) -> None:
-        on_separate_line = self.multi_line_parameter_list
-        if on_separate_line and not (
-            self.is_first_param and self.optional_param_level > 0
-        ):
-            self.new_state()
-        if self.is_first_param:
-            self.is_first_param = False
-        elif not on_separate_line and not self.required_params_left:
-            self.add_text(self.param_separator)
-        if self.optional_param_level == 0:
-            self.required_params_left -= 1
+        if not self.first_param:
+            self.add_text(', ')
         else:
-            self.params_left_at_level -= 1
-
+            self.first_param = 0
         self.add_text(node.astext())
-
-        is_required = self.list_is_required_param[self.param_group_index]
-        if on_separate_line:
-            len_lirp = len(self.list_is_required_param)
-            is_last_group = self.param_group_index + 1 == len_lirp
-            next_is_required = (
-                not is_last_group
-                and self.list_is_required_param[self.param_group_index + 1]
-            )
-            opt_param_left_at_level = self.params_left_at_level > 0
-            if (
-                opt_param_left_at_level
-                or is_required
-                and (is_last_group or next_is_required)
-            ):
-                if not is_last_group or opt_param_left_at_level or self.trailing_comma:
-                    self.add_text(self.param_separator)
-                self.end_state(wrap=False, end=None)
-
-        elif self.required_params_left:
-            self.add_text(self.param_separator)
-
-        if is_required:
-            self.param_group_index += 1
         raise nodes.SkipNode
 
-    def visit_desc_type_parameter(self, node: Element) -> None:
-        self.visit_desc_parameter(node)
-
     def visit_desc_optional(self, node: Element) -> None:
-        self.params_left_at_level = sum(
-            isinstance(c, addnodes.desc_parameter) for c in node.children
-        )
-        self.optional_param_level += 1
-        self.max_optional_param_level = self.optional_param_level
-        if self.multi_line_parameter_list:
-            # If the first parameter is optional, start a new line and open the bracket.
-            if self.is_first_param:
-                self.new_state()
-                self.add_text('[')
-            # Else, if there remains at least one required parameter, append the
-            # parameter separator, open a new bracket, and end the line.
-            elif self.required_params_left:
-                self.add_text(self.param_separator)
-                self.add_text('[')
-                self.end_state(wrap=False, end=None)
-            # Else, open a new bracket, append the parameter separator, and end the
-            # line.
-            else:
-                self.add_text('[')
-                self.add_text(self.param_separator)
-                self.end_state(wrap=False, end=None)
-        else:
-            self.add_text('[')
+        self.add_text('[')
 
     def depart_desc_optional(self, node: Element) -> None:
-        self.optional_param_level -= 1
-        level = self.optional_param_level
-        if self.multi_line_parameter_list:
-            max_level = self.max_optional_param_level
-            len_lirp = len(self.list_is_required_param)
-            is_last_group = self.param_group_index + 1 == len_lirp
-            # If it's the first time we go down one level, add the separator before the
-            # bracket, except if this is the last parameter and the parameter list
-            # should not feature a trailing comma.
-            if level == max_level - 1 and (
-                not is_last_group or level > 0 or self.trailing_comma
-            ):
-                self.add_text(self.param_separator)
-            self.add_text(']')
-            # End the line if we have just closed the last bracket of this group of
-            # optional parameters.
-            if level == 0:
-                self.end_state(wrap=False, end=None)
-
-        else:
-            self.add_text(']')
-        if level == 0:
-            self.param_group_index += 1
+        self.add_text(']')
 
     def visit_desc_annotation(self, node: Element) -> None:
         pass
@@ -815,20 +644,24 @@ class TextTranslator(SphinxTranslator):
 
     def visit_productionlist(self, node: Element) -> None:
         self.new_state()
-        self.in_production_list = True
-
-    def depart_productionlist(self, node: Element) -> None:
-        self.in_production_list = False
+        names = []
+        productionlist = cast(Iterable[addnodes.production], node)
+        for production in productionlist:
+            names.append(production['tokenname'])
+        maxlen = max(len(name) for name in names)
+        lastname = None
+        for production in productionlist:
+            if production['tokenname']:
+                self.add_text(production['tokenname'].ljust(maxlen) + ' ::=')
+                lastname = production['tokenname']
+            elif lastname is not None:
+                self.add_text('%s    ' % (' ' * len(lastname)))
+            self.add_text(production.astext() + self.nl)
         self.end_state(wrap=False)
-
-    def visit_production(self, node: Element) -> None:
-        pass
-
-    def depart_production(self, node: Element) -> None:
-        pass
+        raise nodes.SkipNode
 
     def visit_footnote(self, node: Element) -> None:
-        label = cast('nodes.label', node[0])
+        label = cast(nodes.label, node[0])
         self._footnote = label.astext().strip()
         self.new_state(len(self._footnote) + 3)
 
@@ -905,12 +738,7 @@ class TextTranslator(SphinxTranslator):
         raise nodes.SkipNode
 
     def visit_colspec(self, node: Element) -> None:
-        if docutils.__version_info__[:2] >= (1, 0):
-            # breaking change in Docutils 1.0
-            # https://sourceforge.net/p/docutils/code/10397
-            self.table.colwidth.append(int(node['colwidth']))
-        else:
-            self.table.colwidth.append(node['colwidth'])
+        self.table.colwidth.append(node["colwidth"])
         raise nodes.SkipNode
 
     def visit_tgroup(self, node: Element) -> None:
@@ -940,8 +768,7 @@ class TextTranslator(SphinxTranslator):
 
     def visit_entry(self, node: Element) -> None:
         self.entry = Cell(
-            rowspan=node.get('morerows', 0) + 1,
-            colspan=node.get('morecols', 0) + 1,
+            rowspan=node.get("morerows", 0) + 1, colspan=node.get("morecols", 0) + 1
         )
         self.new_state(0)
 
@@ -950,23 +777,22 @@ class TextTranslator(SphinxTranslator):
         self.stateindent.pop()
         self.entry.text = text
         self.table.add_cell(self.entry)
-        del self.entry
+        self.entry = None
 
     def visit_table(self, node: Element) -> None:
-        if hasattr(self, 'table'):
-            msg = 'Nested tables are not supported.'
-            raise NotImplementedError(msg)
+        if self.table:
+            raise NotImplementedError('Nested tables are not supported.')
         self.new_state(0)
         self.table = Table()
 
     def depart_table(self, node: Element) -> None:
         self.add_text(str(self.table))
-        del self.table
+        self.table = None
         self.end_state(wrap=False)
 
     def visit_acks(self, node: Element) -> None:
-        bullet_list = cast('nodes.bullet_list', node[0])
-        list_items = cast('Iterable[nodes.list_item]', bullet_list)
+        bullet_list = cast(nodes.bullet_list, node[0])
+        list_items = cast(Iterable[nodes.list_item], bullet_list)
         self.new_state(0)
         self.add_text(', '.join(n.astext() for n in list_items) + '.')
         self.end_state()
@@ -1024,7 +850,7 @@ class TextTranslator(SphinxTranslator):
             self.end_state(first='%s. ' % self.list_counter[-1])
 
     def visit_definition_list_item(self, node: Element) -> None:
-        self._classifier_count_in_li = len(list(node.findall(nodes.classifier)))
+        self._classifier_count_in_li = len(node.traverse(nodes.classifier))
 
     def depart_definition_list_item(self, node: Element) -> None:
         pass
@@ -1105,11 +931,9 @@ class TextTranslator(SphinxTranslator):
     def _depart_admonition(self, node: Element) -> None:
         label = admonitionlabels[node.tagname]
         indent = sum(self.stateindent) + len(label)
-        if (
-            len(self.states[-1]) == 1
-            and self.states[-1][0][0] == 0
-            and MAXWIDTH - indent >= sum(len(s) for s in self.states[-1][0][1])
-        ):
+        if (len(self.states[-1]) == 1 and
+                self.states[-1][0][0] == 0 and
+                MAXWIDTH - indent >= sum(len(s) for s in self.states[-1][0][1])):
             # short text: append text after admonition label
             self.stateindent[-1] += len(label)
             self.end_state(first=label + ': ')
@@ -1186,17 +1010,13 @@ class TextTranslator(SphinxTranslator):
         pass
 
     def visit_paragraph(self, node: Element) -> None:
-        if (
-            not isinstance(node.parent, nodes.Admonition)
-            or isinstance(node.parent, addnodes.seealso)
-        ):  # fmt: skip
+        if not isinstance(node.parent, nodes.Admonition) or \
+           isinstance(node.parent, addnodes.seealso):
             self.new_state(0)
 
     def depart_paragraph(self, node: Element) -> None:
-        if (
-            not isinstance(node.parent, nodes.Admonition)
-            or isinstance(node.parent, addnodes.seealso)
-        ):  # fmt: skip
+        if not isinstance(node.parent, nodes.Admonition) or \
+           isinstance(node.parent, addnodes.seealso):
             self.end_state()
 
     def visit_target(self, node: Element) -> None:
@@ -1219,7 +1039,7 @@ class TextTranslator(SphinxTranslator):
 
     def visit_reference(self, node: Element) -> None:
         if self.add_secnumbers:
-            numbers = node.get('secnumber')
+            numbers = node.get("secnumber")
             if numbers is not None:
                 self.add_text('.'.join(map(str, numbers)) + self.secnumber_suffix)
 
@@ -1256,21 +1076,17 @@ class TextTranslator(SphinxTranslator):
         self.add_text('**')
 
     def visit_literal_strong(self, node: Element) -> None:
-        if self.in_production_list:
-            return
         self.add_text('**')
 
     def depart_literal_strong(self, node: Element) -> None:
-        if self.in_production_list:
-            return
         self.add_text('**')
 
     def visit_abbreviation(self, node: Element) -> None:
         self.add_text('')
 
     def depart_abbreviation(self, node: Element) -> None:
-        if explanation := node.get('explanation', ''):
-            self.add_text(f' ({explanation})')
+        if node.hasattr('explanation'):
+            self.add_text(' (%s)' % node['explanation'])
 
     def visit_manpage(self, node: Element) -> None:
         return self.visit_literal_emphasis(node)
@@ -1285,13 +1101,9 @@ class TextTranslator(SphinxTranslator):
         self.add_text('*')
 
     def visit_literal(self, node: Element) -> None:
-        if self.in_production_list:
-            return
         self.add_text('"')
 
     def depart_literal(self, node: Element) -> None:
-        if self.in_production_list:
-            return
         self.add_text('"')
 
     def visit_subscript(self, node: Element) -> None:
@@ -1363,17 +1175,20 @@ class TextTranslator(SphinxTranslator):
         if 'text' in node.get('format', '').split():
             self.new_state(0)
             self.add_text(node.astext())
-            self.end_state(wrap=False)
+            self.end_state(wrap = False)
         raise nodes.SkipNode
 
-    def visit_math(self, node: nodes.math) -> None:
+    def visit_math(self, node: Element) -> None:
         pass
 
-    def depart_math(self, node: nodes.math) -> None:
+    def depart_math(self, node: Element) -> None:
         pass
 
-    def visit_math_block(self, node: nodes.math_block) -> None:
+    def visit_math_block(self, node: Element) -> None:
         self.new_state()
 
-    def depart_math_block(self, node: nodes.math_block) -> None:
+    def depart_math_block(self, node: Element) -> None:
         self.end_state()
+
+    def unknown_visit(self, node: Node) -> None:
+        raise NotImplementedError('Unknown node: ' + node.__class__.__name__)

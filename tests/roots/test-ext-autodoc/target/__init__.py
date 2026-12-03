@@ -1,7 +1,7 @@
 import enum
 from io import StringIO
 
-from ._functions_to_import import function_to_be_imported
+from sphinx.util import save_traceback  # NOQA
 
 __all__ = ['Class']
 
@@ -22,20 +22,18 @@ class CustomEx(Exception):
 
 
 def _funky_classmethod(name, b, c, d, docstring=None):
-    """Generates a classmethod for a class from a template by filling out some arguments."""
-
+    """Generates a classmethod for a class from a template by filling out
+    some arguments."""
     def template(cls, a, b, c, d=4, e=5, f=6):
         return a, b, c, d, e, f
-
     from functools import partial
-
     function = partial(template, b=b, c=c, d=d)
     function.__name__ = name
     function.__doc__ = docstring
     return classmethod(function)
 
 
-class Class:
+class Class(object):
     """Class to document."""
 
     def meth(self):
@@ -66,19 +64,10 @@ class Class:
     mdocattr = StringIO()
     """should be documented as well - süß"""
 
-    roger = _funky_classmethod('roger', 2, 3, 4)
+    roger = _funky_classmethod("roger", 2, 3, 4)
 
-    moore = _funky_classmethod(
-        'moore', 9, 8, 7, docstring='moore(a, e, f) -> happiness'
-    )
-
-    @staticmethod
-    def b_staticmeth():
-        pass
-
-    @staticmethod
-    def a_staticmeth():
-        pass
+    moore = _funky_classmethod("moore", 9, 8, 7,
+                               docstring="moore(a, e, f) -> happiness")
 
     def __init__(self, arg):
         self.inst_attr_inline = None  #: an inline documented instance attr
@@ -88,27 +77,29 @@ class Class:
         """a documented instance attribute"""
         self._private_inst_attr = None  #: a private instance attribute
 
-    def __special1__(self):  # ruff: ignore[bad-dunder-method-name]
+    def __special1__(self):
         """documented special method"""
 
-    def __special2__(self):  # ruff: ignore[bad-dunder-method-name]
+    def __special2__(self):
         # undocumented special method
         pass
 
 
-class CustomDict(dict):  # ruff: ignore[subclass-builtin]
+class CustomDict(dict):
     """Docstring."""
 
 
 def function(foo, *args, **kwds):
-    """Return spam."""
+    """
+    Return spam.
+    """
     pass
 
 
-class Outer:
+class Outer(object):
     """Foo"""
 
-    class Inner:
+    class Inner(object):
         """Foo"""
 
         def meth(self):
@@ -122,24 +113,24 @@ class InnerChild(Outer.Inner):
     """InnerChild docstring"""
 
 
-class DocstringSig:
+class DocstringSig(object):
     def __new__(cls, *new_args, **new_kwargs):
         """__new__(cls, d, e=1) -> DocstringSig
-        First line of docstring
+First line of docstring
 
         rest of docstring
         """
 
     def __init__(self, *init_args, **init_kwargs):
         """__init__(self, a, b=1) -> None
-        First line of docstring
+First line of docstring
 
         rest of docstring
         """
 
     def meth(self):
         """meth(FOO, BAR=1) -> BAZ
-        First line of docstring
+First line of docstring
 
         rest of docstring
         """
@@ -166,26 +157,26 @@ class DocstringSig:
         return 456
 
 
-class StrRepr(str):  # ruff: ignore[subclass-builtin, no-slots-in-str-subclass]
+class StrRepr(str):
     """docstring"""
 
     def __repr__(self):
         return self
 
 
-class AttCls:
+class AttCls(object):
     a1 = StrRepr('hello\nworld')
     a2 = None
 
 
-class InstAttCls:
+class InstAttCls(object):
     """Class with documented class and instance attributes."""
 
     #: Doc comment for class attribute InstAttCls.ca1.
     #: It can have multiple lines.
     ca1 = 'a'
 
-    ca2 = 'b'  #: Doc comment for InstAttCls.ca2. One line only.
+    ca2 = 'b'    #: Doc comment for InstAttCls.ca2. One line only.
 
     ca3 = 'c'
     """Docstring for class attribute InstAttCls.ca3."""
@@ -198,7 +189,7 @@ class InstAttCls:
         """Docstring for instance attribute InstAttCls.ia2."""
 
 
-class CustomIter:
+class CustomIter(object):
     def __init__(self):
         """Create a new `CustomIter`."""
         self.values = range(10)
@@ -206,8 +197,8 @@ class CustomIter:
     def __iter__(self):
         """Iterate squares of each value."""
         for i in self.values:
-            yield i**2
+            yield i ** 2
 
     def snafucate(self):
         """Makes this snafucated."""
-        print('snafucated')
+        print("snafucated")

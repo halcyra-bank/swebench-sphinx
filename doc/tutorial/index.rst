@@ -1,7 +1,8 @@
 .. _tutorial:
 
-Build your first project
-========================
+===============
+Sphinx tutorial
+===============
 
 In this tutorial you will build a simple documentation project using Sphinx, and
 view it in your browser as HTML.  The project will include narrative,
@@ -32,7 +33,4 @@ project.
    first-steps
    more-sphinx-customization
    narrative-documentation
-   describing-code
-   automatic-doc-generation
-   deploying
    end
