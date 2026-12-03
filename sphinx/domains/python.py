@@ -118,7 +118,8 @@ def _parse_annotation(annotation: str) -> List[Node]:
             for elem in node.elts:
                 result.extend(unparse(elem))
                 result.append(addnodes.desc_sig_punctuation('', ', '))
-            result.pop()
+            if result:  # Only pop if the list is not empty
+                result.pop()
             return result
         else:
             raise SyntaxError  # unsupported syntax
