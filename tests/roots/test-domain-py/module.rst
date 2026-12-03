@@ -18,7 +18,8 @@ module
 
     * Link to :py:meth:`module_a.submodule.ModTopLevel.mod_child_1`
 
-.. py:property:: ModTopLevel.prop
+.. py:method:: ModTopLevel.prop
+   :property:
 
    * Link to :py:attr:`prop attribute <.prop>`
    * Link to :py:meth:`prop method <.prop>`
@@ -58,12 +59,3 @@ module
 .. py:module:: object
 
 .. py:function:: sum()
-
-.. py:data:: test
-    :type: typing.Literal[2]
-
-.. py:data:: test2
-    :type: typing.Literal[-2]
-
-.. py:type:: MyType1
-    :canonical: list[int | str]

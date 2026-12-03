@@ -1,59 +1,56 @@
-"""Test the sphinx.quickstart module."""
+"""
+    test_quickstart
+    ~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Test the sphinx.quickstart module.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import time
 from io import StringIO
-from typing import TYPE_CHECKING
 
 import pytest
 
-from sphinx._cli.util.colour import disable_colour, enable_colour
+from sphinx import application
 from sphinx.cmd import quickstart as qs
-from sphinx.testing.util import SphinxTestApp
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
-    from typing import Any
+from sphinx.util.console import coloron, nocolor
+from sphinx.util.pycompat import execfile_
 
 warnfile = StringIO()
 
 
-def setup_module() -> None:
-    disable_colour()
+def setup_module():
+    nocolor()
 
 
-def mock_input(
-    answers: dict[str, str], needanswer: bool = False
-) -> Callable[[str], str]:
+def mock_input(answers, needanswer=False):
     called = set()
 
-    def input_(prompt: str) -> str:
+    def input_(prompt):
         if prompt in called:
-            raise AssertionError(
-                'answer for %r missing and no default present' % prompt
-            )
+            raise AssertionError('answer for %r missing and no default '
+                                 'present' % prompt)
         called.add(prompt)
-        for question, answer in answers.items():
+        for question in answers:
             if prompt.startswith(qs.PROMPT_PREFIX + question):
-                return answer
+                return answers[question]
         if needanswer:
             raise AssertionError('answer for %r missing' % prompt)
         return ''
-
     return input_
 
 
-real_input: Callable[[str], str] = input
+real_input = input
 
 
-def teardown_module() -> None:
+def teardown_module():
     qs.term_input = real_input
-    enable_colour()
+    coloron()
 
 
-def test_do_prompt() -> None:
+def test_do_prompt():
     answers = {
         'Q2': 'v2',
         'Q3': 'v3',
@@ -72,7 +69,7 @@ def test_do_prompt() -> None:
         qs.do_prompt('Q6', validator=qs.boolean)
 
 
-def test_do_prompt_inputstrip() -> None:
+def test_do_prompt_inputstrip():
     answers = {
         'Q1': 'Y',
         'Q2': ' Yes ',
@@ -87,7 +84,7 @@ def test_do_prompt_inputstrip() -> None:
     assert qs.do_prompt('Q4') == 'N'
 
 
-def test_do_prompt_with_nonascii() -> None:
+def test_do_prompt_with_nonascii():
     answers = {
         'Q1': '\u30c9\u30a4\u30c4',
     }
@@ -96,22 +93,22 @@ def test_do_prompt_with_nonascii() -> None:
     assert result == '\u30c9\u30a4\u30c4'
 
 
-def test_quickstart_defaults(tmp_path: Path) -> None:
+def test_quickstart_defaults(tempdir):
     answers = {
-        'Root path': str(tmp_path),
+        'Root path': tempdir,
         'Project name': 'Sphinx Test',
         'Author name': 'Georg Brandl',
         'Project version': '0.1',
     }
     qs.term_input = mock_input(answers)
-    d: dict[str, Any] = {}
+    d = {}
     qs.ask_user(d)
     qs.generate(d)
 
-    conffile = tmp_path / 'conf.py'
-    assert conffile.is_file()
-    ns: dict[str, Any] = {}
-    exec(conffile.read_text(encoding='utf8'), ns)  # ruff: ignore[exec-builtin]
+    conffile = tempdir / 'conf.py'
+    assert conffile.isfile()
+    ns = {}
+    execfile_(conffile, ns)
     assert ns['extensions'] == []
     assert ns['templates_path'] == ['_templates']
     assert ns['project'] == 'Sphinx Test'
@@ -120,20 +117,20 @@ def test_quickstart_defaults(tmp_path: Path) -> None:
     assert ns['release'] == '0.1'
     assert ns['html_static_path'] == ['_static']
 
-    assert (tmp_path / '_static').is_dir()
-    assert (tmp_path / '_templates').is_dir()
-    assert (tmp_path / 'index.rst').is_file()
-    assert (tmp_path / 'Makefile').is_file()
-    assert (tmp_path / 'make.bat').is_file()
+    assert (tempdir / '_static').isdir()
+    assert (tempdir / '_templates').isdir()
+    assert (tempdir / 'index.rst').isfile()
+    assert (tempdir / 'Makefile').isfile()
+    assert (tempdir / 'make.bat').isfile()
 
 
-def test_quickstart_all_answers(tmp_path: Path) -> None:
+def test_quickstart_all_answers(tempdir):
     answers = {
-        'Root path': str(tmp_path),
+        'Root path': tempdir,
         'Separate source and build': 'y',
         'Name prefix for templates': '.',
         'Project name': 'STASI™',
-        'Author name': "Wolfgang Schäuble & G'Beckstein",
+        'Author name': 'Wolfgang Schäuble & G\'Beckstein',
         'Project version': '2.0',
         'Project release': '2.0.1',
         'Project language': 'de',
@@ -154,121 +151,103 @@ def test_quickstart_all_answers(tmp_path: Path) -> None:
         'Do you want to use the epub builder': 'yes',
     }
     qs.term_input = mock_input(answers, needanswer=True)
-    d: dict[str, Any] = {}
+    d = {}
     qs.ask_user(d)
     qs.generate(d)
 
-    conffile = tmp_path / 'source' / 'conf.py'
-    assert conffile.is_file()
-    ns: dict[str, Any] = {}
-    exec(conffile.read_text(encoding='utf8'), ns)  # ruff: ignore[exec-builtin]
+    conffile = tempdir / 'source' / 'conf.py'
+    assert conffile.isfile()
+    ns = {}
+    execfile_(conffile, ns)
     assert ns['extensions'] == [
-        'sphinx.ext.autodoc',
-        'sphinx.ext.doctest',
-        'sphinx.ext.todo',
+        'sphinx.ext.autodoc', 'sphinx.ext.doctest', 'sphinx.ext.todo'
     ]
     assert ns['templates_path'] == ['.templates']
     assert ns['source_suffix'] == '.txt'
-    assert ns['root_doc'] == 'contents'
+    assert ns['master_doc'] == 'contents'
     assert ns['project'] == 'STASI™'
-    assert ns['copyright'] == "%s, Wolfgang Schäuble & G'Beckstein" % time.strftime(
-        '%Y'
-    )
+    assert ns['copyright'] == '%s, Wolfgang Schäuble & G\'Beckstein' % \
+        time.strftime('%Y')
     assert ns['version'] == '2.0'
     assert ns['release'] == '2.0.1'
     assert ns['todo_include_todos'] is True
     assert ns['html_static_path'] == ['.static']
 
-    assert (tmp_path / 'build').is_dir()
-    assert (tmp_path / 'source' / '.static').is_dir()
-    assert (tmp_path / 'source' / '.templates').is_dir()
-    assert (tmp_path / 'source' / 'contents.txt').is_file()
+    assert (tempdir / 'build').isdir()
+    assert (tempdir / 'source' / '.static').isdir()
+    assert (tempdir / 'source' / '.templates').isdir()
+    assert (tempdir / 'source' / 'contents.txt').isfile()
 
 
-def test_generated_files_eol(tmp_path: Path) -> None:
+def test_generated_files_eol(tempdir):
     answers = {
-        'Root path': str(tmp_path),
+        'Root path': tempdir,
         'Project name': 'Sphinx Test',
         'Author name': 'Georg Brandl',
         'Project version': '0.1',
     }
     qs.term_input = mock_input(answers)
-    d: dict[str, Any] = {}
+    d = {}
     qs.ask_user(d)
     qs.generate(d)
 
-    def assert_eol(filename: Path, eol: str) -> None:
+    def assert_eol(filename, eol):
         content = filename.read_bytes().decode()
-        assert all(l[-len(eol) :] == eol for l in content.splitlines(keepends=True))
+        assert all([l[-len(eol):] == eol for l in content.splitlines(True)])
 
-    assert_eol(tmp_path / 'make.bat', '\r\n')
-    assert_eol(tmp_path / 'Makefile', '\n')
+    assert_eol(tempdir / 'make.bat', '\r\n')
+    assert_eol(tempdir / 'Makefile', '\n')
 
 
-def test_quickstart_and_build(tmp_path: Path) -> None:
+def test_quickstart_and_build(tempdir):
     answers = {
-        'Root path': str(tmp_path),
+        'Root path': tempdir,
         'Project name': 'Fullwidth characters: \u30c9\u30a4\u30c4',
         'Author name': 'Georg Brandl',
         'Project version': '0.1',
     }
     qs.term_input = mock_input(answers)
-    d: dict[str, Any] = {}
+    d = {}
     qs.ask_user(d)
     qs.generate(d)
 
-    app = SphinxTestApp('html', srcdir=tmp_path, warning=warnfile)
-    app.build(force_all=True)
-    app.cleanup()
+    app = application.Sphinx(
+        tempdir,  # srcdir
+        tempdir,  # confdir
+        (tempdir / '_build' / 'html'),  # outdir
+        (tempdir / '_build' / '.doctree'),  # doctreedir
+        'html',  # buildername
+        status=StringIO(),
+        warning=warnfile)
+    app.builder.build_all()
     warnings = warnfile.getvalue()
     assert not warnings
 
 
-def test_default_filename(tmp_path: Path) -> None:
+def test_default_filename(tempdir):
     answers = {
-        'Root path': str(tmp_path),
+        'Root path': tempdir,
         'Project name': '\u30c9\u30a4\u30c4',  # Fullwidth characters only
         'Author name': 'Georg Brandl',
         'Project version': '0.1',
     }
     qs.term_input = mock_input(answers)
-    d: dict[str, Any] = {}
+    d = {}
     qs.ask_user(d)
     qs.generate(d)
 
-    conffile = tmp_path / 'conf.py'
-    assert conffile.is_file()
-    ns: dict[str, Any] = {}
-    exec(conffile.read_text(encoding='utf8'), ns)  # ruff: ignore[exec-builtin]
+    conffile = tempdir / 'conf.py'
+    assert conffile.isfile()
+    ns = {}
+    execfile_(conffile, ns)
 
 
-def test_extensions(tmp_path: Path) -> None:
-    qs.main([
-        '-q',
-        '-p',
-        'project_name',
-        '-a',
-        'author',
-        '--extensions',
-        'foo,bar,baz',
-        str(tmp_path),
-    ])
+def test_extensions(tempdir):
+    qs.main(['-q', '-p', 'project_name', '-a', 'author',
+             '--extensions', 'foo,bar,baz', tempdir])
 
-    conffile = tmp_path / 'conf.py'
-    assert conffile.is_file()
-    ns: dict[str, Any] = {}
-    exec(conffile.read_text(encoding='utf8'), ns)  # ruff: ignore[exec-builtin]
+    conffile = tempdir / 'conf.py'
+    assert conffile.isfile()
+    ns = {}
+    execfile_(conffile, ns)
     assert ns['extensions'] == ['foo', 'bar', 'baz']
-
-
-def test_exits_when_existing_confpy(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The code detects existing conf.py with path.is_file()
-    # so we mock it as True with pytest's monkeypatch
-    monkeypatch.setattr('os.path.isfile', lambda path: True)
-
-    qs.term_input = mock_input({
-        'Please enter a new root path (or just Enter to exit)': '',
-    })
-    d: dict[str, Any] = {}
-    with pytest.raises(SystemExit):
-        qs.ask_user(d)

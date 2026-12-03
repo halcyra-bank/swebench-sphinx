@@ -10,7 +10,11 @@ major versions (for more details, please see :ref:`deprecation-policy`).
 
 The following is a list of deprecated interfaces.
 
-.. tabularcolumns:: >{\raggedright}\Y{.4}>{\centering}\Y{.1}>{\sphinxcolorblend{!95!red}\centering\noindent\bfseries\color{red}}\Y{.12}>{\raggedright\arraybackslash}\Y{.38}
+.. tabularcolumns:: |>{\raggedright}\Y{.4}|>{\centering}\Y{.1}|>{\centering}\Y{.12}|>{\raggedright\arraybackslash}\Y{.38}|
+
+.. |LaTeXHyphenate| raw:: latex
+
+                    \hspace{0pt}
 
 .. list-table:: deprecated APIs
    :header-rows: 1
@@ -18,443 +22,9 @@ The following is a list of deprecated interfaces.
    :widths: 40, 10, 10, 40
 
    * - Target
-     - Deprecated
-     - Removed
+     - |LaTeXHyphenate|\ Deprecated
+     - (will be) Removed
      - Alternatives
-
-   * - ``sphinx.io`` (entire module)
-     - 9.0
-     - 11.0
-     - ``docutils.io`` or standard Python I/O
-
-   * - ``sphinx.builders.Builder.app``
-     - 9.0
-     - 11.0
-     - N/A
-
-   * - ``sphinx.environment.BuildEnvironment.app``
-     - 9.0
-     - 11.0
-     - N/A
-
-   * - ``sphinx.transforms.Transform.app``
-     - 9.0
-     - 11.0
-     - N/A
-
-   * - ``sphinx.transforms.post_transforms.SphinxPostTransform.app``
-     - 9.0
-     - 11.0
-     - N/A
-
-   * - ``sphinx.events.EventManager.app``
-     - 9.0
-     - 11.0
-     - N/A
-
-   * - ``sphinx.builders.singlehtml.SingleFileHTMLBuilder.fix_refuris``
-     - 8.2
-     - 10.0
-     - N/A
-
-   * - ``sphinx.util.FilenameUniqDict``
-     - 8.1
-     - 10.0
-     - N/A
-
-   * - ``sphinx.util.DownloadFiles``
-     - 8.1
-     - 10.0
-     - N/A
-
-   * - ``sphinx.ext.intersphinx.normalize_intersphinx_mapping``
-     - 8.0
-     - 10.0
-     - ``sphinx.ext.intersphinx.validate_intersphinx_mapping``
-
-   * - ``sphinx.testing.util.strip_escseq``
-     - 7.3
-     - 9.0
-     - ``sphinx.util.console.strip_colors``
-
-   * - Old-style Makefiles in ``sphinx-quickstart``
-       and the :option:`!-M`, :option:`!-m`, :option:`!--no-use-make-mode`,
-       and :option:`!--use-make-mode` options
-     - 7.3
-     - 9.0
-     - Vendoring the `old style Makefile templates`__
-
-       __ https://github.com/sphinx-doc/sphinx/blob/v7.0.0/sphinx/templates/quickstart/Makefile_t
-
-   * - ``sphinx.ext.autodoc.preserve_defaults.get_function_def()``
-     - 7.2
-     - 9.0
-     - N/A (replacement is private)
-
-   * - ``sphinx.builders.html.StandaloneHTMLBuilder.css_files``
-     - 7.2
-     - 9.0
-     - N/A
-
-   * - ``sphinx.builders.html.StandaloneHTMLBuilder.script_files``
-     - 7.2
-     - 9.0
-     - N/A
-
-   * - ``sphinx.builders.html.Stylesheet``
-     - 7.2
-     - 9.0
-     - ``sphinx.application.Sphinx.add_css_file()``
-
-   * - ``sphinx.builders.html.JavaScript``
-     - 7.2
-     - 9.0
-     - ``sphinx.application.Sphinx.add_js_file()``
-
-   * - ``sphinx.util.split_into``
-     - 7.2
-     - 9.0
-     - N/A
-
-   * - ``sphinx.util.split_index_msg``
-     - 7.2
-     - 9.0
-     - ``sphinx.util.index_entries.split_index_msg``
-
-   * - ``sphinx.testing.path``
-     - 7.2
-     - 9.0
-     - ``os.path`` or ``pathlib``
-
-   * - ``sphinx.util.md5``
-     - 7.2
-     - 9.0
-     - ``hashlib.md5``
-
-   * - ``sphinx.util.sha1``
-     - 7.2
-     - 9.0
-     - ``hashlib.sha1``
-
-   * - ``sphinx.util.osutil.cd``
-     - 6.2
-     - 8.0
-     - ``contextlib.chdir``
-
-   * - ``sphinx.util.save_traceback``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.exceptions.save_traceback``
-
-   * - ``sphinx.util.format_exception_cut_frames``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.exceptions.format_exception_cut_frames``
-
-   * - ``sphinx.util.epoch_to_rfc1123``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.http_date.epoch_to_rfc1123``
-
-   * - ``sphinx.util.rfc1123_to_epoch``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.http_date.rfc1123_to_epoch``
-
-   * - ``sphinx.util.status_iterator``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.display.status_iterator``
-
-   * - ``sphinx.util.display_chunk``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.display.display_chunk``
-
-   * - ``sphinx.util.SkipProgressMessage``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.display.SkipProgressMessage``
-
-   * - ``sphinx.util.progress_message``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.display.progress_message``
-
-   * - ``sphinx.util.typing.stringify``
-     - 6.1
-     - 8.0
-     - ``sphinx.util.typing.stringify_annotation``
-
-   * - HTML 4 support
-     - 5.2
-     - 7.0
-     - N/A
-
-   * - ``sphinx.util.path_stabilize``
-     - 5.1
-     - 7.0
-     - ``sphinx.util.osutil.path_stabilize``
-
-   * - ``sphinx.util.get_matching_files``
-     - 5.1
-     - 7.0
-     - ``sphinx.util.matching.get_matching_files``
-
-   * - ``sphinx.ext.napoleon.iterators``
-     - 5.1
-     - 7.0
-     - ``pockets.iterators``
-
-   * - ``sphinx.util.stemmer``
-     - 5.1
-     - 7.0
-     - ``snowballstemmer``
-
-   * - ``sphinx.util.jsdump``
-     - 5.0
-     - 7.0
-     - The standard library ``json`` module.
-
-   * - The Setuptools integration (``setup.py build_sphinx``)
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - The ``locale`` argument of ``sphinx.util.i18n:babel_format_date()``
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - The ``language`` argument of ``sphinx.util.i18n:format_date()``
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - ``sphinx.builders.html.html5_ready``
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - ``sphinx.io.read_doc()``
-     - 5.0
-     - 7.0
-     - ``sphinx.builders.Builder.read_doc()``
-
-   * - ``sphinx.util.docutils.__version_info__``
-     - 5.0
-     - 7.0
-     - ``docutils.__version_info__``
-
-   * - ``sphinx.util.docutils.is_html5_writer_available()``
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - ``sphinx.writers.latex.LaTeXWriter.docclasses``
-     - 5.0
-     - 7.0
-     - N/A
-
-   * - ``sphinx.ext.napoleon.docstring.GoogleDocstring._qualify_name()``
-     - 4.5
-     - 6.0
-     - N/A
-
-   * - ``sphinx.ext.autodoc.AttributeDocumenter._datadescriptor``
-     - 4.3
-     - 6.0
-     - N/A
-
-   * - ``sphinx.writers.html.HTMLTranslator._fieldlist_row_index``
-     - 4.3
-     - 6.0
-     - ``sphinx.writers.html.HTMLTranslator._fieldlist_row_indices``
-
-   * - ``sphinx.writers.html.HTMLTranslator._table_row_index``
-     - 4.3
-     - 6.0
-     - ``sphinx.writers.html.HTMLTranslator._table_row_indices``
-
-   * - ``sphinx.writers.html5.HTML5Translator._fieldlist_row_index``
-     - 4.3
-     - 6.0
-     - ``sphinx.writers.html5.HTML5Translator._fieldlist_row_indices``
-
-   * - ``sphinx.writers.html5.HTML5Translator._table_row_index``
-     - 4.3
-     - 6.0
-     - ``sphinx.writers.html5.HTML5Translator._table_row_indices``
-
-   * - The optional argument ``app`` for ``sphinx.environment.BuildEnvironment``
-     - 4.1
-     - 6.0
-     - The required argument
-
-   * - ``sphinx.application.Sphinx.html_theme``
-     - 4.1
-     - 6.0
-     - ``sphinx.registry.SphinxComponentRegistry.html_themes``
-
-   * - ``sphinx.ext.autosummary._app``
-     - 4.1
-     - 6.0
-     - N/A
-
-   * - ``sphinx.util.docstrings.extract_metadata()``
-     - 4.1
-     - 6.0
-     - ``sphinx.util.docstrings.separate_metadata()``
-
-   * - ``favicon`` variable in HTML templates
-     - 4.0
-     - 6.0
-     - ``favicon_url``
-
-   * - ``logo`` variable in HTML templates
-     - 4.0
-     - 6.0
-     - ``logo_url``
-
-   * - ``sphinx.directives.patches.ListTable``
-     - 4.0
-     - 6.0
-     - ``docutils.parsers.rst.directives.tables.ListSVTable``
-
-   * - ``sphinx.directives.patches.RSTTable``
-     - 4.0
-     - 6.0
-     - ``docutils.parsers.rst.directives.tables.RSTTable``
-
-   * - ``sphinx.ext.autodoc.directive.DocumenterBridge.filename_set``
-     - 4.0
-     - 6.0
-     - ``sphinx.ext.autodoc.directive.DocumenterBridge.record_dependencies``
-
-   * - ``sphinx.ext.autodoc.directive.DocumenterBridge.warn()``
-     - 4.0
-     - 6.0
-     - :ref:`logging-api`
-
-   * - ``sphinx.registry.SphinxComponentRegistry.get_source_input()``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - ``sphinx.registry.SphinxComponentRegistry.source_inputs``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - ``sphinx.transforms.FigureAligner``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - ``sphinx.util.pycompat.convert_with_2to3()``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - ``sphinx.util.pycompat.execfile_()``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - ``sphinx.util.smartypants``
-     - 4.0
-     - 6.0
-     - ``docutils.utils.smartquotes``
-
-   * - ``sphinx.util.typing.DirectiveOption``
-     - 4.0
-     - 6.0
-     - N/A
-
-   * - pending_xref node for viewcode extension
-     - 3.5
-     - 5.0
-     - ``sphinx.ext.viewcode.viewcode_anchor``
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.anchors_ignore``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.auth``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.broken``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.good``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.redirected``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.rqueue``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.to_ignore``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.workers``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.CheckExternalLinksBuilder.wqueue``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.builders.linkcheck.node_line_or_0()``
-     - 3.5
-     - 5.0
-     - ``sphinx.util.nodes.get_node_line()``
-
-   * - ``sphinx.ext.autodoc.AttributeDocumenter.isinstanceattribute()``
-     - 3.5
-     - 5.0
-     - N/A
-
-   * - ``sphinx.ext.autodoc.importer.get_module_members()``
-     - 3.5
-     - 5.0
-     - ``sphinx.ext.autodoc.ModuleDocumenter.get_module_members()``
-
-   * - ``sphinx.ext.autosummary.generate._simple_info()``
-     - 3.5
-     - 5.0
-     - :ref:`logging-api`
-
-   * - ``sphinx.ext.autosummary.generate._simple_warn()``
-     - 3.5
-     - 5.0
-     - :ref:`logging-api`
-
-   * - ``sphinx.writers.html.HTMLTranslator.permalink_text``
-     - 3.5
-     - 5.0
-     - :confval:`html_permalinks_icon`
-
-   * - ``sphinx.writers.html5.HTML5Translator.permalink_text``
-     - 3.5
-     - 5.0
-     - :confval:`html_permalinks_icon`
 
    * - The ``follow_wrapped`` argument of ``sphinx.util.inspect.signature()``
      - 3.4
@@ -496,11 +66,6 @@ The following is a list of deprecated interfaces.
      - 3.4
      - 5.0
      - ``sphinx.ext.autodoc.DataDocumenter``
-
-   * - ``sphinx.ext.autodoc.directive.DocumenterBridge.reporter``
-     - 3.5
-     - 5.0
-     - ``sphinx.util.logging``
 
    * - ``sphinx.ext.autodoc.importer._getannotations()``
      - 3.4
@@ -974,7 +539,7 @@ The following is a list of deprecated interfaces.
    * - ``sphinx.directives.VersionChange``
      - 2.1
      - 4.0
-     - ``sphinx.domains.changeset.VersionChange``
+     - ``sphinx.directives.other.VersionChange``
 
    * - ``sphinx.domains.python.PyClassmember``
      - 2.1
@@ -1012,16 +577,10 @@ The following is a list of deprecated interfaces.
      - 4.0
      - ``sphinx.domains.std.StandardDomain.process_doc()``
 
-   * - ``sphinx.domains.js.JSObject.display_prefix``
-     -
-     - 4.3
-     - ``sphinx.domains.js.JSObject.get_display_prefix()``
-
    * - ``sphinx.environment.NoUri``
      - 2.1
-     - 3.0
+     - 4.0
      - ``sphinx.errors.NoUri``
-
    * - ``sphinx.ext.apidoc.format_directive()``
      - 2.1
      - 4.0
@@ -1305,7 +864,7 @@ The following is a list of deprecated interfaces.
 
    * - ``sphinx.util.force_decode()``
      - 2.0
-     - 5.0
+     - 4.0
      - N/A
 
    * - ``sphinx.util.get_matching_docs()``
@@ -1469,22 +1028,22 @@ The following is a list of deprecated interfaces.
      - 4.0
      - N/A
 
-   * - :rst:dir:`!highlightlang`
+   * - :rst:dir:`highlightlang`
      - 1.8
      - 4.0
      - :rst:dir:`highlight`
 
-   * - :meth:`!add_stylesheet`
-     - 1.8
-     - 6.0
-     - :meth:`~sphinx.application.Sphinx.add_css_file`
-
-   * - :meth:`!add_javascript`
+   * - :meth:`~sphinx.application.Sphinx.add_stylesheet()`
      - 1.8
      - 4.0
-     - :meth:`~sphinx.application.Sphinx.add_js_file`
+     - :meth:`~sphinx.application.Sphinx.add_css_file()`
 
-   * - :confval:`!autodoc_default_flags`
+   * - :meth:`~sphinx.application.Sphinx.add_javascript()`
+     - 1.8
+     - 4.0
+     - :meth:`~sphinx.application.Sphinx.add_js_file()`
+
+   * - :confval:`autodoc_default_flags`
      - 1.8
      - 4.0
      - :confval:`autodoc_default_options`
@@ -1510,10 +1069,10 @@ The following is a list of deprecated interfaces.
      - 3.0
      - N/A
 
-   * - ``sphinx.directives.other.VersionChange``
+   * - ``sphinx.directives.other.VersionChanges``
      - 1.8
      - 3.0
-     - ``sphinx.domains.changeset.VersionChange``
+     - ``sphinx.domains.changeset.VersionChanges``
 
    * - ``sphinx.highlighting.PygmentsBridge.unhighlight()``
      - 1.8
@@ -1549,7 +1108,7 @@ The following is a list of deprecated interfaces.
    * - ``sphinx.ext.mathbase.setup_math()``
      - 1.8
      - 3.0
-     - :meth:`~sphinx.application.Sphinx.add_html_math_renderer`
+     - :meth:`~sphinx.application.Sphinx.add_html_math_renderer()`
 
    * - ``sphinx.ext.mathbase.is_in_section_title()``
      - 1.8
@@ -1581,7 +1140,7 @@ The following is a list of deprecated interfaces.
      - 3.0
      - ``sphinx.builders.latex.nodes.math_reference``
 
-   * - :confval:`!viewcode_import` (config value)
+   * - ``viewcode_import`` (config value)
      - 1.8
      - 3.0
      - :confval:`viewcode_follow_imported_members`
@@ -1730,7 +1289,7 @@ The following is a list of deprecated interfaces.
    * - ``Sphinx.override_domain()``
      - 1.8
      - 3.0
-     - :meth:`~sphinx.application.Sphinx.add_domain`
+     - :meth:`~sphinx.application.Sphinx.add_domain()`
 
    * - ``Sphinx.import_object()``
      - 1.8
@@ -1738,10 +1297,10 @@ The following is a list of deprecated interfaces.
      - ``sphinx.util.import_object()``
 
    * - ``suffix`` argument of
-       :meth:`~sphinx.application.Sphinx.add_source_parser`
+       :meth:`~sphinx.application.Sphinx.add_source_parser()`
      - 1.8
      - 3.0
-     - :meth:`~sphinx.application.Sphinx.add_source_suffix`
+     - :meth:`~sphinx.application.Sphinx.add_source_suffix()`
 
 
    * - ``BuildEnvironment.load()``
@@ -1819,10 +1378,10 @@ The following is a list of deprecated interfaces.
      - 3.0
      - ``warning()``
 
-   * - :confval:`!source_parsers`
+   * - :confval:`source_parsers`
      - 1.8
      - 3.0
-     - :meth:`~sphinx.application.Sphinx.add_source_parser`
+     - :meth:`~sphinx.application.Sphinx.add_source_parser()`
 
    * - ``sphinx.util.docutils.directive_helper()``
      - 1.8
@@ -1842,17 +1401,17 @@ The following is a list of deprecated interfaces.
    * - ``sphinx.locale.l_()``
      - 1.8
      - 3.0
-     - :func:`sphinx.locale._`
+     - :func:`sphinx.locale._()`
 
    * - ``sphinx.locale.lazy_gettext()``
      - 1.8
      - 3.0
-     - :func:`sphinx.locale._`
+     - :func:`sphinx.locale._()`
 
    * - ``sphinx.locale.mygettext()``
      - 1.8
      - 3.0
-     - :func:`sphinx.locale._`
+     - :func:`sphinx.locale._()`
 
    * - ``sphinx.util.copy_static_entry()``
      - 1.5
@@ -1887,17 +1446,17 @@ The following is a list of deprecated interfaces.
    * - ``sphinx.ext.autodoc.add_documenter()``
      - 1.7
      - 2.0
-     - :meth:`~sphinx.application.Sphinx.add_autodocumenter`
+     - :meth:`~sphinx.application.Sphinx.add_autodocumenter()`
 
    * - ``sphinx.ext.autodoc.AutoDirective._register``
      - 1.7
      - 2.0
-     - :meth:`~sphinx.application.Sphinx.add_autodocumenter`
+     - :meth:`~sphinx.application.Sphinx.add_autodocumenter()`
 
    * - ``AutoDirective._special_attrgetters``
      - 1.7
      - 2.0
-     - :meth:`~sphinx.application.Sphinx.add_autodoc_attrgetter`
+     - :meth:`~sphinx.application.Sphinx.add_autodoc_attrgetter()`
 
    * - ``Sphinx.warn()``, ``Sphinx.info()``
      - 1.6
@@ -1939,7 +1498,7 @@ The following is a list of deprecated interfaces.
    * - ``StandaloneHTMLBuilder.css_files``
      - 1.6
      - 2.0
-     - :meth:`!add_stylesheet`
+     - :meth:`~sphinx.application.Sphinx.add_stylesheet()`
 
    * - ``document.settings.gettext_compact``
      - 1.8

@@ -8,7 +8,7 @@ Memory
 
    Allocate *n* bytes of memory.
 
-   .. version-changed:: 0.6
+   .. versionchanged:: 0.6
 
       Can now be replaced with a different allocator.
 
@@ -17,7 +17,7 @@ System
 
 Access to the system allocator.
 
-.. version-added:: 0.6
+.. versionadded:: 0.6
 
 .. c:function:: void* Test_SysMalloc(size_t n)
 

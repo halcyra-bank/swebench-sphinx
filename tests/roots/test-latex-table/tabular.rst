@@ -12,15 +12,14 @@ cell2-1 cell2-2
 cell3-1 cell3-2
 ======= =======
 
-table having widths option
---------------------------
+table having :widths: option
+----------------------------
 
 .. _mytabular:
 
 .. table::
    :widths: 30,70
    :name: namedtabular
-   :class: booktabs, colorrows
 
    ======= =======
    header1 header2
@@ -32,8 +31,8 @@ table having widths option
 
 See :ref:`this <mytabular>`, same as namedtabular_.
 
-tabulary having align option
-----------------------------
+table having :align: option (tabulary)
+--------------------------------------
 
 .. table::
    :align: right
@@ -46,8 +45,8 @@ tabulary having align option
    cell3-1 cell3-2
    ======= =======
 
-tabular having align option
----------------------------
+table having :align: option (tabular)
+-------------------------------------
 
 .. table::
    :align: left
@@ -61,10 +60,10 @@ tabular having align option
    cell3-1 cell3-2
    ======= =======
 
-table with tabularcolumns
--------------------------
+table with tabularcolumn
+------------------------
 
-.. tabularcolumns:: cc
+.. tabularcolumns:: |c|c|
 
 ======= =======
 header1 header2
@@ -74,8 +73,8 @@ cell2-1 cell2-2
 cell3-1 cell3-2
 ======= =======
 
-table having three paragraphs cell in first col
------------------------------------------------
+table with cell in first column having three paragraphs
+-------------------------------------------------------
 
 +--------------+
 | header1      |
@@ -121,24 +120,8 @@ table having verbatim
    * - cell3-1
      - cell3-2
 
-table having formerly problematic
----------------------------------
-
-.. list-table::
-   :header-rows: 1
-
-   * - header1
-     - header2
-   * - + item1
-       + item2
-     - cell1-2
-   * - cell2-1
-     - cell2-2
-   * - cell3-1
-     - cell3-2
-
-table having widths and formerly problematic
---------------------------------------------
+table having both :widths: and problematic cell
+-----------------------------------------------
 
 .. list-table::
    :header-rows: 1
@@ -154,8 +137,24 @@ table having widths and formerly problematic
    * - cell3-1
      - cell3-2
 
-table having stub columns and formerly problematic
---------------------------------------------------
+table having problematic cell
+-----------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - header1
+     - header2
+   * - + item1
+       + item2
+     - cell1-2
+   * - cell2-1
+     - cell2-2
+   * - cell3-1
+     - cell3-2
+
+table having both stub columns and problematic cell
+---------------------------------------------------
 
 .. list-table::
    :header-rows: 1

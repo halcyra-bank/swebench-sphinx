@@ -1,8 +1,17 @@
-"""TeX escaping helper."""
+"""
+    sphinx.util.texescape
+    ~~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    TeX escaping helper.
+
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
 import re
+from typing import Dict
+
+from sphinx.deprecation import RemovedInSphinx40Warning, deprecated_alias
 
 tex_replacements = [
     # map TeX special chars
@@ -22,23 +31,19 @@ tex_replacements = [
     # map special Unicode characters to TeX commands
     ('✓', r'\(\checkmark\)'),
     ('✔', r'\(\pmb{\checkmark}\)'),
-    ('✕', r'\(\times\)'),
-    ('✖', r'\(\pmb{\times}\)'),
     # used to separate -- in options
     ('﻿', r'{}'),
     # map some special Unicode characters to similar ASCII ones
     # (even for Unicode LaTeX as may not be supported by OpenType font)
     ('⎽', r'\_'),
-    ('ℯ', r'e'),  # U+212F # ruff: ignore[ambiguous-unicode-character-string]
-    ('ⅈ', r'i'),  # U+2148 # ruff: ignore[ambiguous-unicode-character-string]
+    ('ℯ', r'e'),
+    ('ⅈ', r'i'),
     # Greek alphabet not escaped: pdflatex handles it via textalpha and inputenc
     # OHM SIGN U+2126 is handled by LaTeX textcomp package
 ]
 
 # A map to avoid TeX ligatures or character replacements in PDF output
-# xelatex/lualatex/uplatex are handled differently
-# https://github.com/sphinx-doc/sphinx/pull/5790
-# https://github.com/sphinx-doc/sphinx/pull/6888
+# xelatex/lualatex/uplatex are handled differently (#5790, #6888)
 ascii_tex_replacements = [
     # Note: the " renders curly in OT1 encoding but straight in T1, T2A, LY1...
     #       escaping it to \textquotedbl would break documents using OT1
@@ -49,8 +54,8 @@ ascii_tex_replacements = [
     # complications (whether by {}, or a macro) and is not done
     # the next two require textcomp package
     ("'", r'\textquotesingle{}'),  # else ' renders curly, and '' is a ligature
-    ('`', r'\textasciigrave{}'),  # else \` and \`\` render curly
-    ('<', r'\textless{}'),  # < is inv. exclam in OT1, << is a T1-ligature
+    ('`', r'\textasciigrave{}'),   # else \` and \`\` render curly
+    ('<', r'\textless{}'),     # < is inv. exclam in OT1, << is a T1-ligature
     ('>', r'\textgreater{}'),  # > is inv. quest. mark in 0T1, >> a T1-ligature
 ]
 
@@ -65,7 +70,7 @@ unicode_tex_replacements = [
     ('±', r'\(\pm\)'),
     ('→', r'\(\rightarrow\)'),
     ('‣', r'\(\rightarrow\)'),
-    ('\N{EN DASH}', r'\textendash{}'),
+    ('–', r'\textendash{}'),
     # superscript
     ('⁰', r'\(\sp{\text{0}}\)'),
     ('¹', r'\(\sp{\text{1}}\)'),
@@ -95,26 +100,34 @@ unicode_tex_replacements = [
 # %, {, }, \, #, and ~ are the only ones which must be replaced by _ character
 # It would be simpler to define it entirely here rather than in init().
 # Unicode replacements are superfluous, as idescape() uses backslashreplace
-tex_replace_map: dict[int, str] = {}
+tex_replace_map = {}  # type: Dict[int, str]
 
-_tex_escape_map: dict[int, str] = {}
-_tex_escape_map_without_unicode: dict[int, str] = {}
-_tex_hlescape_map: dict[int, str] = {}
-_tex_hlescape_map_without_unicode: dict[int, str] = {}
+_tex_escape_map = {}  # type: Dict[int, str]
+_tex_escape_map_without_unicode = {}  # type: Dict[int, str]
+_tex_hlescape_map = {}  # type: Dict[int, str]
+_tex_hlescape_map_without_unicode = {}  # type: Dict[int, str]
 
 
-def escape(s: str, latex_engine: str | None = None) -> str:
+deprecated_alias('sphinx.util.texescape',
+                 {
+                     'tex_escape_map': _tex_escape_map,
+                     'tex_hl_escape_map_new': _tex_hlescape_map,
+                 },
+                 RemovedInSphinx40Warning)
+
+
+def escape(s: str, latex_engine: str = None) -> str:
     """Escape text for LaTeX output."""
-    if latex_engine in {'lualatex', 'xelatex'}:
+    if latex_engine in ('lualatex', 'xelatex'):
         # unicode based LaTeX engine
         return s.translate(_tex_escape_map_without_unicode)
     else:
         return s.translate(_tex_escape_map)
 
 
-def hlescape(s: str, latex_engine: str | None = None) -> str:
+def hlescape(s: str, latex_engine: str = None) -> str:
     """Escape text for LaTeX highlighter."""
-    if latex_engine in {'lualatex', 'xelatex'}:
+    if latex_engine in ('lualatex', 'xelatex'):
         # unicode based LaTeX engine
         return s.translate(_tex_hlescape_map_without_unicode)
     else:

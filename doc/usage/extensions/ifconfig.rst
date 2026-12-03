@@ -1,4 +1,4 @@
-.. highlight:: rst
+.. highlight:: rest
 
 :mod:`sphinx.ext.ifconfig` -- Include content based on configuration
 ====================================================================

@@ -114,35 +114,35 @@
 	class
 	struct
 	union
-	:func:`TParamType`
+	func
 	member
 	var
 	type
-	:concept:`TParamType`
-	:enum:`TParamType`
-	:enumerator:`TParamType`
+	concept
+	enum
+	enumerator
 
 	class
 	struct
 	union
-	:func:`TParamVar`
+	func
 	member
 	var
 	type
-	:concept:`TParamVar`
-	:enum:`TParamVar`
-	:enumerator:`TParamVar`
+	concept
+	enum
+	enumerator
 
 	class
 	struct
 	union
-	:func:`TParamTemplate`
+	func
 	member
 	var
 	type
-	:concept:`TParamTemplate`
-	:enum:`TParamTemplate`
-	:enumerator:`TParamTemplate`
+	concept
+	enum
+	enumerator
 
 .. function:: void FunctionParams(int FunctionParam)
 

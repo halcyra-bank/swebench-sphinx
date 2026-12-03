@@ -48,9 +48,9 @@ At the moment, these metadata fields are recognized:
 
    .. note::
 
-      This metadata affects the depth of the local toctree.  But it does not
-      affect the depth of the *global* toctree.  So this does not change
-      the sidebar of themes that use the global toctree.
+      This metadata effects to the depth of local toctree.  But it does not
+      effect to the depth of *global* toctree.  So this would not be change
+      the sidebar of some themes which uses global one.
 
    .. versionadded:: 0.4
 
@@ -68,24 +68,11 @@ At the moment, these metadata fields are recognized:
 
    .. versionadded:: 1.0
 
-``no-search``
-   Disable full text search for this document.
+``nosearch``
+   If set, full text search for this file is disabled. ::
 
-   .. code-block:: rst
+       :nosearch:
 
-      :no-search:
-
-   .. note::
-      The ``:no-search:`` option only disables full text search,
-      meaning that object search will still be available even if
-      ``:no-search:`` is set.
+   .. note:: object search is still available even if `nosearch` option is set.
 
    .. versionadded:: 3.0
-
-   .. versionchanged:: 7.3
-
-      The file-wide metadata option ``:nosearch:`` was renamed
-      to ``:no-search:``.
-      The previous name has been retained as an alias,
-      but will be deprecated and removed
-      in a future version of Sphinx.

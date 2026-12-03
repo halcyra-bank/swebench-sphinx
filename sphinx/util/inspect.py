@@ -1,8 +1,13 @@
-"""Helpers for inspecting Python modules."""
+"""
+    sphinx.util.inspect
+    ~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Helpers for inspecting Python modules.
 
-import ast
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
 import builtins
 import contextlib
 import enum
@@ -11,179 +16,181 @@ import re
 import sys
 import types
 import typing
-from collections.abc import Mapping
-from functools import cached_property, partial, partialmethod, singledispatchmethod
-from importlib import import_module
-from inspect import Parameter, Signature
+import warnings
+from functools import partial, partialmethod
+from inspect import Parameter, isclass, ismethod, ismethoddescriptor, ismodule  # NOQA
 from io import StringIO
-from types import ClassMethodDescriptorType, MethodDescriptorType, WrapperDescriptorType
-from typing import TYPE_CHECKING, Any, ForwardRef
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, cast
 
+from sphinx.deprecation import RemovedInSphinx40Warning, RemovedInSphinx50Warning
+from sphinx.pycode.ast import ast  # for py35-37
 from sphinx.pycode.ast import unparse as ast_unparse
 from sphinx.util import logging
-from sphinx.util.typing import stringify_annotation
+from sphinx.util.typing import ForwardRef
+from sphinx.util.typing import stringify as stringify_annotation
 
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
-    from inspect import _ParameterKind
-    from types import MethodType, ModuleType
-    from typing import Final, Protocol, TypeIs
+if sys.version_info > (3, 7):
+    from types import ClassMethodDescriptorType, MethodDescriptorType, WrapperDescriptorType
+else:
+    ClassMethodDescriptorType = type(object.__init__)
+    MethodDescriptorType = type(str.join)
+    WrapperDescriptorType = type(dict.__dict__['fromkeys'])
 
-    from sphinx.util.typing import _StringifyMode
-
-    class _SupportsGet(Protocol):
-        def __get__(self, instance: Any, owner: type | None = ..., /) -> Any: ...
-
-    class _SupportsSet(Protocol):
-        # instance and value are contravariants but we do not need that precision
-        def __set__(self, instance: Any, value: Any, /) -> None: ...
-
-    class _SupportsDelete(Protocol):
-        # instance is contravariant but we do not need that precision
-        def __delete__(self, instance: Any, /) -> None: ...
-
-    class _AttrGetter(Protocol):
-        def __call__(self, obj: Any, name: str, default: Any = ..., /) -> Any: ...
-
-    type _RoutineType = (
-        types.FunctionType
-        | types.LambdaType
-        | types.MethodType
-        | types.BuiltinFunctionType
-        | types.BuiltinMethodType
-        | types.WrapperDescriptorType
-        | types.MethodDescriptorType
-        | types.ClassMethodDescriptorType
-    )
-    type _SignatureType = (
-        Callable[..., Any] | staticmethod[Any, Any] | classmethod[Any, Any, Any]
-    )
+if False:
+    # For type annotation
+    from typing import Type  # NOQA
 
 logger = logging.getLogger(__name__)
 
 memory_address_re = re.compile(r' at 0x[0-9a-f]{8,16}(?=>)', re.IGNORECASE)
 
-# re-export as is
-isasyncgenfunction = inspect.isasyncgenfunction
-ismethod = inspect.ismethod
-ismethoddescriptor = inspect.ismethoddescriptor
-isclass = inspect.isclass
-ismodule = inspect.ismodule
+
+# Copied from the definition of inspect.getfullargspec from Python master,
+# and modified to remove the use of special flags that break decorated
+# callables and bound methods in the name of backwards compatibility. Used
+# under the terms of PSF license v2, which requires the above statement
+# and the following:
+#
+#   Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009,
+#   2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017 Python Software
+#   Foundation; All Rights Reserved
+def getargspec(func: Callable) -> Any:
+    """Like inspect.getfullargspec but supports bound methods, and wrapped
+    methods."""
+    warnings.warn('sphinx.ext.inspect.getargspec() is deprecated',
+                  RemovedInSphinx50Warning, stacklevel=2)
+
+    sig = inspect.signature(func)
+
+    args = []
+    varargs = None
+    varkw = None
+    kwonlyargs = []
+    defaults = ()
+    annotations = {}
+    defaults = ()
+    kwdefaults = {}
+
+    if sig.return_annotation is not sig.empty:
+        annotations['return'] = sig.return_annotation
+
+    for param in sig.parameters.values():
+        kind = param.kind
+        name = param.name
+
+        if kind is Parameter.POSITIONAL_ONLY:
+            args.append(name)
+        elif kind is Parameter.POSITIONAL_OR_KEYWORD:
+            args.append(name)
+            if param.default is not param.empty:
+                defaults += (param.default,)  # type: ignore
+        elif kind is Parameter.VAR_POSITIONAL:
+            varargs = name
+        elif kind is Parameter.KEYWORD_ONLY:
+            kwonlyargs.append(name)
+            if param.default is not param.empty:
+                kwdefaults[name] = param.default
+        elif kind is Parameter.VAR_KEYWORD:
+            varkw = name
+
+        if param.annotation is not param.empty:
+            annotations[name] = param.annotation
+
+    if not kwdefaults:
+        # compatibility with 'func.__kwdefaults__'
+        kwdefaults = None
+
+    if not defaults:
+        # compatibility with 'func.__defaults__'
+        defaults = None
+
+    return inspect.FullArgSpec(args, varargs, varkw, defaults,
+                               kwonlyargs, kwdefaults, annotations)
 
 
 def unwrap(obj: Any) -> Any:
-    """Get an original object from wrapped object (wrapped functions).
-
-    Mocked objects are returned as is.
-    """
-    if hasattr(obj, '__sphinx_mock__'):
-        # Skip unwrapping mock object to avoid RecursionError
-        return obj
-
+    """Get an original object from wrapped object (wrapped functions)."""
     try:
-        return inspect.unwrap(obj)
+        if hasattr(obj, '__sphinx_mock__'):
+            # Skip unwrapping mock object to avoid RecursionError
+            return obj
+        else:
+            return inspect.unwrap(obj)
     except ValueError:
         # might be a mock object
         return obj
 
 
-def unwrap_all(obj: Any, *, stop: Callable[[Any], bool] | None = None) -> Any:
-    """Get an original object from wrapped object.
-
-    Unlike :func:`unwrap`, this unwraps partial functions, wrapped functions,
-    class methods and static methods.
-
-    When specified, *stop* is a predicate indicating whether an object should
-    be unwrapped or not.
+def unwrap_all(obj: Any, *, stop: Callable = None) -> Any:
     """
-    if callable(stop):
-        while not stop(obj):
-            if ispartial(obj):
-                obj = obj.func
-            elif inspect.isroutine(obj) and hasattr(obj, '__wrapped__'):
-                obj = obj.__wrapped__  # pyright: ignore[reportFunctionMemberAccess]
-            elif isclassmethod(obj) or isstaticmethod(obj):
-                obj = obj.__func__
-            else:
-                return obj
-        return obj  # in case the while loop never starts
-
+    Get an original object from wrapped object (unwrapping partials, wrapped
+    functions, and other decorators).
+    """
     while True:
-        if ispartial(obj):
+        if stop and stop(obj):
+            return obj
+        elif ispartial(obj):
             obj = obj.func
         elif inspect.isroutine(obj) and hasattr(obj, '__wrapped__'):
-            obj = obj.__wrapped__  # pyright: ignore[reportFunctionMemberAccess]
-        elif isclassmethod(obj) or isstaticmethod(obj):
+            obj = obj.__wrapped__
+        elif isclassmethod(obj):
+            obj = obj.__func__
+        elif isstaticmethod(obj):
             obj = obj.__func__
         else:
             return obj
 
 
-def getall(obj: Any) -> Sequence[str] | None:
-    """Get the ``__all__`` attribute of an object as a sequence.
+def getall(obj: Any) -> Optional[Sequence[str]]:
+    """Get __all__ attribute of the module as dict.
 
-    This returns ``None`` if the given ``obj.__all__`` does not exist and
-    raises :exc:`ValueError` if ``obj.__all__`` is not a list or tuple of
-    strings.
+    Return None if given *obj* does not have __all__.
+    Raises AttributeError if given *obj* raises an error on accessing __all__.
+    Raises ValueError if given *obj* have invalid __all__.
     """
     __all__ = safe_getattr(obj, '__all__', None)
     if __all__ is None:
         return None
-    if isinstance(__all__, (list, tuple)) and all(isinstance(e, str) for e in __all__):
-        return __all__
-    raise ValueError(__all__)
+    else:
+        if (isinstance(__all__, (list, tuple)) and all(isinstance(e, str) for e in __all__)):
+            return __all__
+        else:
+            raise ValueError(__all__)
 
 
 def getannotations(obj: Any) -> Mapping[str, Any]:
-    """Safely get the ``__annotations__`` attribute of an object."""
+    """Get __annotations__ from given *obj* safely.
+
+    Raises AttributeError if given *obj* raises an error on accessing __attribute__.
+    """
     __annotations__ = safe_getattr(obj, '__annotations__', None)
     if isinstance(__annotations__, Mapping):
         return __annotations__
-    return {}
+    else:
+        return {}
 
 
-def getglobals(obj: Any) -> Mapping[str, Any]:
-    """Safely get :attr:`obj.__globals__ <function.__globals__>`."""
-    __globals__ = safe_getattr(obj, '__globals__', None)
-    if isinstance(__globals__, Mapping):
-        return __globals__
-    return {}
+def getmro(obj: Any) -> Tuple["Type", ...]:
+    """Get __mro__ from given *obj* safely.
 
-
-def getmro(obj: Any) -> tuple[type, ...]:
-    """Safely get :attr:`obj.__mro__ <class.__mro__>`."""
+    Raises AttributeError if given *obj* raises an error on accessing __mro__.
+    """
     __mro__ = safe_getattr(obj, '__mro__', None)
     if isinstance(__mro__, tuple):
         return __mro__
-    return ()
+    else:
+        return tuple()
 
 
-def getorigbases(obj: Any) -> tuple[type, ...] | None:
-    """Safely get ``obj.__orig_bases__``.
+def getslots(obj: Any) -> Optional[Dict]:
+    """Get __slots__ attribute of the class as dict.
 
-    This returns ``None`` if the object is not a class or if ``__orig_bases__``
-    is not well-defined (e.g., a non-tuple object or an empty sequence).
+    Return None if gienv *obj* does not have __slots__.
+    Raises AttributeError if given *obj* raises an error on accessing __slots__.
+    Raises TypeError if given *obj* is not a class.
+    Raises ValueError if given *obj* have invalid __slots__.
     """
-    if not isclass(obj):
-        return None
-
-    # Get __orig_bases__ from obj.__dict__ to avoid accessing the parent's __orig_bases__.
-    # See: https://github.com/sphinx-doc/sphinx/issues/9607
-    __dict__ = safe_getattr(obj, '__dict__', {})
-    __orig_bases__ = __dict__.get('__orig_bases__')
-    if isinstance(__orig_bases__, tuple) and len(__orig_bases__) > 0:
-        return __orig_bases__
-    return None
-
-
-def getslots(obj: Any) -> dict[str, Any] | dict[str, None] | None:
-    """Safely get :term:`obj.__slots__ <__slots__>` as a dictionary if any.
-
-    - This returns ``None`` if ``obj.__slots__`` does not exist.
-    - This raises a :exc:`TypeError` if *obj* is not a class.
-    - This raises a :exc:`ValueError` if ``obj.__slots__`` is invalid.
-    """
-    if not isclass(obj):
+    if not inspect.isclass(obj):
         raise TypeError
 
     __slots__ = safe_getattr(obj, '__slots__', None)
@@ -194,147 +201,87 @@ def getslots(obj: Any) -> dict[str, Any] | dict[str, None] | None:
     elif isinstance(__slots__, str):
         return {__slots__: None}
     elif isinstance(__slots__, (list, tuple)):
-        return dict.fromkeys(__slots__)
+        return {e: None for e in __slots__}
     else:
         raise ValueError
 
 
-def isenumclass(x: Any) -> TypeIs[type[enum.Enum]]:
-    """Check if the object is an :class:`enumeration class <enum.Enum>`."""
-    return isclass(x) and issubclass(x, enum.Enum)
+def isNewType(obj: Any) -> bool:
+    """Check the if object is a kind of NewType."""
+    __module__ = safe_getattr(obj, '__module__', None)
+    __qualname__ = safe_getattr(obj, '__qualname__', None)
+    if __module__ == 'typing' and __qualname__ == 'NewType.<locals>.new_type':
+        return True
+    else:
+        return False
 
 
-def isenumattribute(x: Any) -> TypeIs[enum.Enum]:
-    """Check if the object is an enumeration attribute."""
+def isenumclass(x: Any) -> bool:
+    """Check if the object is subclass of enum."""
+    return inspect.isclass(x) and issubclass(x, enum.Enum)
+
+
+def isenumattribute(x: Any) -> bool:
+    """Check if the object is attribute of enum."""
     return isinstance(x, enum.Enum)
 
 
 def unpartial(obj: Any) -> Any:
-    """Get an original object from a partial-like object.
+    """Get an original object from partial object.
 
-    If *obj* is not a partial object, it is returned as is.
-
-    .. seealso:: :func:`ispartial`
+    This returns given object itself if not partial.
     """
     while ispartial(obj):
         obj = obj.func
+
     return obj
 
 
-def ispartial(obj: Any) -> TypeIs[partial[Any] | partialmethod[Any]]:
-    """Check if the object is a partial function or method."""
+def ispartial(obj: Any) -> bool:
+    """Check if the object is partial."""
     return isinstance(obj, (partial, partialmethod))
 
 
-def isclassmethod(
-    obj: Any, cls: Any = None, name: str | None = None
-) -> TypeIs[classmethod[Any, Any, Any]]:
-    """Check if the object is a :class:`classmethod`."""
+def isclassmethod(obj: Any) -> bool:
+    """Check if the object is classmethod."""
     if isinstance(obj, classmethod):
         return True
-    if ismethod(obj) and obj.__self__ is not None and isclass(obj.__self__):
+    elif inspect.ismethod(obj) and obj.__self__ is not None and isclass(obj.__self__):
         return True
-    if cls and name:
-        # trace __mro__ if the method is defined in parent class
-        sentinel = object()
-        for basecls in getmro(cls):
-            meth = basecls.__dict__.get(name, sentinel)
-            if meth is not sentinel:
-                return isclassmethod(meth)
+
     return False
 
 
-def is_classmethod_descriptor(
-    obj: Any, cls: Any = None, name: str | None = None
-) -> TypeIs[types.ClassMethodDescriptorType]:
-    """Check if the object is a :class:`~types.ClassMethodDescriptorType`.
-
-    This check is stricter than :func:`is_builtin_classmethod_like` as
-    a classmethod descriptor does not have a ``__func__`` attribute.
-    """
-    if isinstance(obj, types.ClassMethodDescriptorType):
-        return True
-    if cls and name:
-        # trace __mro__ if the method is defined in parent class
-        sentinel = object()
-        for basecls in getmro(cls):
-            meth = basecls.__dict__.get(name, sentinel)
-            if meth is not sentinel:
-                return isinstance(meth, types.ClassMethodDescriptorType)
-    return False
-
-
-def is_builtin_classmethod_like(
-    obj: Any, cls: Any = None, name: str | None = None
-) -> bool:
-    """Check if the object looks like a class method implemented in C.
-
-    This is equivalent to test that *obj* is a class method descriptor
-    or is a built-in object with a ``__self__`` attribute that is a type,
-    or that ``parent_class.__dict__[name]`` satisfies those properties
-    for some parent class in *cls* MRO.
-    """
-    if is_classmethod_descriptor(obj, cls, name):
-        return True
-    if (
-        isbuiltin(obj)
-        and getattr(obj, '__self__', None) is not None
-        and isclass(obj.__self__)
-    ):
-        return True
-    if cls and name:
-        # trace __mro__ if the method is defined in parent class
-        sentinel = object()
-        for basecls in getmro(cls):
-            meth = basecls.__dict__.get(name, sentinel)
-            if meth is not sentinel:
-                return is_classmethod_descriptor(meth, None, None) or (
-                    isbuiltin(meth)
-                    and getattr(meth, '__self__', None) is not None
-                    and isclass(meth.__self__)
-                )
-    return False
-
-
-def is_classmethod_like(obj: Any, cls: Any = None, name: str | None = None) -> bool:
-    """Check if the object looks like a class method."""
-    return isclassmethod(obj, cls, name) or is_builtin_classmethod_like(obj, cls, name)
-
-
-def isstaticmethod(
-    obj: Any, cls: Any = None, name: str | None = None
-) -> TypeIs[staticmethod[Any, Any]]:
-    """Check if the object is a :class:`staticmethod`."""
+def isstaticmethod(obj: Any, cls: Any = None, name: str = None) -> bool:
+    """Check if the object is staticmethod."""
     if isinstance(obj, staticmethod):
         return True
-    # Unlike built-in class methods, built-in static methods
-    # satisfy "isinstance(cls.__dict__[name], staticmethod)".
-    if cls and name:
+    elif cls and name:
         # trace __mro__ if the method is defined in parent class
-        sentinel = object()
+        #
+        # .. note:: This only works well with new style classes.
         for basecls in getattr(cls, '__mro__', [cls]):
-            meth = basecls.__dict__.get(name, sentinel)
-            if meth is not sentinel:
-                return isinstance(meth, staticmethod)
+            meth = basecls.__dict__.get(name)
+            if meth:
+                if isinstance(meth, staticmethod):
+                    return True
+                else:
+                    return False
+
     return False
 
 
-def isdescriptor(x: Any) -> TypeIs[_SupportsGet | _SupportsSet | _SupportsDelete]:
-    """Check if the object is a :external+python:term:`descriptor`."""
-    return any(
-        callable(safe_getattr(x, item, None))
-        for item in ('__get__', '__set__', '__delete__')
-    )
+def isdescriptor(x: Any) -> bool:
+    """Check if the object is some kind of descriptor."""
+    for item in '__get__', '__set__', '__delete__':
+        if hasattr(safe_getattr(x, item, None), '__call__'):
+            return True
+    return False
 
 
 def isabstractmethod(obj: Any) -> bool:
-    """Check if the object is an :func:`abstractmethod`."""
+    """Check if the object is an abstractmethod."""
     return safe_getattr(obj, '__isabstractmethod__', False) is True
-
-
-def isboundmethod(method: MethodType) -> bool:
-    """Check if the method is a bound method."""
-    return safe_getattr(method, '__self__', None) is not None
 
 
 def is_cython_function_or_method(obj: Any) -> bool:
@@ -345,116 +292,111 @@ def is_cython_function_or_method(obj: Any) -> bool:
         return False
 
 
-_DESCRIPTOR_LIKE: Final[tuple[type, ...]] = (
-    ClassMethodDescriptorType,
-    MethodDescriptorType,
-    WrapperDescriptorType,
-)
-
-
 def isattributedescriptor(obj: Any) -> bool:
-    """Check if the object is an attribute-like descriptor."""
+    """Check if the object is an attribute like descriptor."""
     if inspect.isdatadescriptor(obj):
         # data descriptor is kind of attribute
         return True
-    if isdescriptor(obj):
+    elif isdescriptor(obj):
         # non data descriptor
         unwrapped = unwrap(obj)
-        if isfunction(unwrapped) or isbuiltin(unwrapped) or ismethod(unwrapped):
+        if isfunction(unwrapped) or isbuiltin(unwrapped) or inspect.ismethod(unwrapped):
             # attribute must not be either function, builtin and method
             return False
-        if is_cython_function_or_method(unwrapped):
+        elif is_cython_function_or_method(unwrapped):
             # attribute must not be either function and method (for cython)
             return False
-        if isclass(unwrapped):
+        elif inspect.isclass(unwrapped):
             # attribute must not be a class
             return False
-        if isinstance(unwrapped, _DESCRIPTOR_LIKE):
+        elif isinstance(unwrapped, (ClassMethodDescriptorType,
+                                    MethodDescriptorType,
+                                    WrapperDescriptorType)):
             # attribute must not be a method descriptor
             return False
-        # attribute must not be an instancemethod (C-API) nor nb_method (specific for nanobind)
-        return type(unwrapped).__name__ not in {'instancemethod', 'nb_method'}
-    return False
+        elif type(unwrapped).__name__ == "instancemethod":
+            # attribute must not be an instancemethod (C-API)
+            return False
+        else:
+            return True
+    else:
+        return False
 
 
 def is_singledispatch_function(obj: Any) -> bool:
-    """Check if the object is a :func:`~functools.singledispatch` function."""
-    return (
-        inspect.isfunction(obj)
-        and hasattr(obj, 'dispatch')
-        and hasattr(obj, 'register')
-        and obj.dispatch.__module__ == 'functools'  # pyright: ignore[reportFunctionMemberAccess]
-    )
-
-
-def is_singledispatch_method(obj: Any) -> TypeIs[singledispatchmethod[Any]]:
-    """Check if the object is a :class:`~functools.singledispatchmethod`."""
-    return isinstance(obj, singledispatchmethod)
-
-
-def isfunction(obj: Any) -> TypeIs[types.FunctionType]:
-    """Check if the object is a user-defined function.
-
-    Partial objects are unwrapped before checking them.
-
-    .. seealso:: :external+python:func:`inspect.isfunction`
-    """
-    return inspect.isfunction(unpartial(obj))
-
-
-def isbuiltin(obj: Any) -> TypeIs[types.BuiltinFunctionType]:
-    """Check if the object is a built-in function or method.
-
-    Partial objects are unwrapped before checking them.
-
-    .. seealso:: :external+python:func:`inspect.isbuiltin`
-    """
-    return inspect.isbuiltin(unpartial(obj))
-
-
-def isroutine(obj: Any) -> TypeIs[_RoutineType]:
-    """Check if the object is a kind of function or method.
-
-    Partial objects are unwrapped before checking them.
-
-    .. seealso:: :external+python:func:`inspect.isroutine`
-    """
-    return inspect.isroutine(unpartial(obj))
-
-
-def iscoroutinefunction(
-    obj: Any,
-) -> TypeIs[Callable[..., types.CoroutineType[Any, Any, Any]]]:
-    """Check if the object is a :external+python:term:`coroutine` function."""
-    obj = unwrap_all(obj, stop=_is_wrapped_coroutine)
-    return inspect.iscoroutinefunction(obj)
-
-
-def _is_wrapped_coroutine(obj: Any) -> bool:
-    """Check if the object is wrapped coroutine-function."""
-    if isstaticmethod(obj) or isclassmethod(obj) or ispartial(obj):
-        # staticmethod, classmethod and partial method are not a wrapped coroutine-function
-        # Note: staticmethod and classmethod are a kind of wrapper
+    """Check if the object is singledispatch function."""
+    if (inspect.isfunction(obj) and
+            hasattr(obj, 'dispatch') and
+            hasattr(obj, 'register') and
+            obj.dispatch.__module__ == 'functools'):
+        return True
+    else:
         return False
-    return hasattr(obj, '__wrapped__')
 
 
-def isproperty(obj: Any) -> TypeIs[property | cached_property[Any]]:
-    """Check if the object is property (possibly cached)."""
-    return isinstance(obj, (property, cached_property))
+def is_singledispatch_method(obj: Any) -> bool:
+    """Check if the object is singledispatch method."""
+    try:
+        from functools import singledispatchmethod  # type: ignore
+        return isinstance(obj, singledispatchmethod)
+    except ImportError:  # py35-37
+        return False
 
 
-def isgenericalias(obj: Any) -> TypeIs[types.GenericAlias]:
-    """Check if the object is a generic alias."""
-    return isinstance(obj, (types.GenericAlias, typing._BaseGenericAlias))  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+def isfunction(obj: Any) -> bool:
+    """Check if the object is function."""
+    return inspect.isfunction(unwrap_all(obj))
+
+
+def isbuiltin(obj: Any) -> bool:
+    """Check if the object is builtin."""
+    return inspect.isbuiltin(unwrap_all(obj))
+
+
+def isroutine(obj: Any) -> bool:
+    """Check is any kind of function or method."""
+    return inspect.isroutine(unwrap_all(obj))
+
+
+def iscoroutinefunction(obj: Any) -> bool:
+    """Check if the object is coroutine-function."""
+    # unwrap staticmethod, classmethod and partial (except wrappers)
+    obj = unwrap_all(obj, stop=lambda o: hasattr(o, '__wrapped__'))
+    if hasattr(obj, '__code__') and inspect.iscoroutinefunction(obj):
+        # check obj.__code__ because iscoroutinefunction() crashes for custom method-like
+        # objects (see https://github.com/sphinx-doc/sphinx/issues/6605)
+        return True
+    else:
+        return False
+
+
+def isproperty(obj: Any) -> bool:
+    """Check if the object is property."""
+    if sys.version_info >= (3, 8):
+        from functools import cached_property  # cached_property is available since py3.8
+        if isinstance(obj, cached_property):
+            return True
+
+    return isinstance(obj, property)
+
+
+def isgenericalias(obj: Any) -> bool:
+    """Check if the object is GenericAlias."""
+    if (hasattr(typing, '_GenericAlias') and  # only for py37+
+            isinstance(obj, typing._GenericAlias)):  # type: ignore
+        return True
+    elif (hasattr(types, 'GenericAlias') and  # only for py39+
+          isinstance(obj, types.GenericAlias)):  # type: ignore
+        return True
+    elif (hasattr(typing, '_SpecialGenericAlias') and  # for py39+
+            isinstance(obj, typing._SpecialGenericAlias)):  # type: ignore
+        return True
+    else:
+        return False
 
 
 def safe_getattr(obj: Any, name: str, *defargs: Any) -> Any:
     """A getattr() that turns all exceptions into AttributeErrors."""
-    if len(defargs) > 1:
-        msg = f'safe_getattr expected at most 3 arguments, got {len(defargs)}'
-        raise TypeError(msg)
-
     try:
         return getattr(obj, name, *defargs)
     except Exception as exc:
@@ -475,74 +417,52 @@ def safe_getattr(obj: Any, name: str, *defargs: Any) -> Any:
         raise AttributeError(name) from exc
 
 
-def object_description(obj: Any, *, _seen: frozenset[int] = frozenset()) -> str:
-    """A repr() implementation that returns text safe to use in reST context.
+def safe_getmembers(object: Any, predicate: Callable[[str], bool] = None,
+                    attr_getter: Callable = safe_getattr) -> List[Tuple[str, Any]]:
+    """A version of inspect.getmembers() that uses safe_getattr()."""
+    warnings.warn('safe_getmembers() is deprecated', RemovedInSphinx40Warning, stacklevel=2)
 
-    Maintains a set of 'seen' object IDs to detect and avoid infinite recursion.
-    """
-    seen = _seen
-    if isinstance(obj, dict):
-        if id(obj) in seen:
-            return 'dict(...)'
-        seen |= {id(obj)}
+    results = []  # type: List[Tuple[str, Any]]
+    for key in dir(object):
         try:
-            sorted_keys = sorted(obj)
-        except TypeError:
-            # Cannot sort dict keys, fall back to using descriptions as a sort key
-            sorted_keys = sorted(obj, key=lambda k: object_description(k, _seen=seen))
+            value = attr_getter(object, key, None)
+        except AttributeError:
+            continue
+        if not predicate or predicate(value):
+            results.append((key, value))
+    results.sort()
+    return results
 
-        items = (
-            (
-                object_description(key, _seen=seen),
-                object_description(obj[key], _seen=seen),
-            )
-            for key in sorted_keys
-        )
-        return '{%s}' % ', '.join(f'{key}: {value}' for (key, value) in items)
-    elif isinstance(obj, set):
-        if id(obj) in seen:
-            return 'set(...)'
-        seen |= {id(obj)}
-        try:
-            sorted_values = sorted(obj)
-        except TypeError:
-            # Cannot sort set values, fall back to using descriptions as a sort key
-            sorted_values = sorted(obj, key=lambda x: object_description(x, _seen=seen))
-        return '{%s}' % ', '.join(
-            object_description(x, _seen=seen) for x in sorted_values
-        )
-    elif isinstance(obj, frozenset):
-        if id(obj) in seen:
-            return 'frozenset(...)'
-        seen |= {id(obj)}
-        try:
-            sorted_values = sorted(obj)
-        except TypeError:
-            # Cannot sort frozenset values, fall back to using descriptions as a sort key
-            sorted_values = sorted(obj, key=lambda x: object_description(x, _seen=seen))
-        return 'frozenset({%s})' % ', '.join(
-            object_description(x, _seen=seen) for x in sorted_values
-        )
-    elif isinstance(obj, enum.Enum):
-        if obj.__repr__.__func__ is not enum.Enum.__repr__:  # type: ignore[attr-defined]
-            return repr(obj)
-        return f'{obj.__class__.__name__}.{obj.name}'
-    elif isinstance(obj, tuple):
-        if id(obj) in seen:
-            return 'tuple(...)'
-        seen |= frozenset([id(obj)])
-        return '({}{})'.format(
-            ', '.join(object_description(x, _seen=seen) for x in obj),
-            ',' * (len(obj) == 1),
-        )
-    elif isinstance(obj, list):
-        if id(obj) in seen:
-            return 'list(...)'
-        seen |= {id(obj)}
-        return '[%s]' % ', '.join(object_description(x, _seen=seen) for x in obj)
 
+def object_description(object: Any) -> str:
+    """A repr() implementation that returns text safe to use in reST context."""
+    if isinstance(object, dict):
+        try:
+            sorted_keys = sorted(object)
+        except Exception:
+            pass  # Cannot sort dict keys, fall back to generic repr
+        else:
+            items = ("%s: %s" %
+                     (object_description(key), object_description(object[key]))
+                     for key in sorted_keys)
+            return "{%s}" % ", ".join(items)
+    if isinstance(object, set):
+        try:
+            sorted_values = sorted(object)
+        except TypeError:
+            pass  # Cannot sort set values, fall back to generic repr
+        else:
+            return "{%s}" % ", ".join(object_description(x) for x in sorted_values)
+    if isinstance(object, frozenset):
+        try:
+            sorted_values = sorted(object)
+        except TypeError:
+            pass  # Cannot sort frozenset values, fall back to generic repr
+        else:
+            return "frozenset({%s})" % ", ".join(object_description(x)
+                                                 for x in sorted_values)
     try:
-        s = repr(obj)
+        s = repr(object)
     except Exception as exc:
         raise ValueError from exc
     # Strip non-deterministic memory addresses such as
@@ -552,16 +472,19 @@ def object_description(obj: Any, *, _seen: frozenset[int] = frozenset()) -> str:
 
 
 def is_builtin_class_method(obj: Any, attr_name: str) -> bool:
-    """Check whether *attr_name* is implemented on a builtin class.
+    """If attr_name is implemented at builtin class, return True.
 
         >>> is_builtin_class_method(int, '__init__')
         True
 
-
-    This function is needed since CPython implements ``int.__init__`` via
-    descriptors, but PyPy implementation is written in pure Python code.
+    Why this function needed? CPython implements int.__init__ by Descriptor
+    but PyPy implements it by pure Python code.
     """
-    mro = getmro(obj)
+    try:
+        mro = inspect.getmro(obj)
+    except AttributeError:
+        # no __mro__, assume the object has no methods as we know them
+        return False
 
     try:
         cls = next(c for c in mro if attr_name in safe_getattr(c, '__dict__', {}))
@@ -576,201 +499,66 @@ def is_builtin_class_method(obj: Any, attr_name: str) -> bool:
     return getattr(builtins, name, None) is cls
 
 
-class DefaultValue:
-    """A simple wrapper for default value of the parameters of overload functions."""
-
-    def __init__(self, value: str) -> None:
-        self.value = value
-
-    def __eq__(self, other: object) -> bool:
-        return self.value == other
-
-    def __hash__(self) -> int:
-        return hash(self.value)
-
-    def __repr__(self) -> str:
-        return self.value
-
-
-class TypeAliasForwardRef:
-    """Pseudo typing class for :confval:`autodoc_type_aliases`.
-
-    This avoids the error on evaluating the type inside :func:`typing.get_type_hints()`.
-    """
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-
-    def __call__(self) -> None:
-        # Dummy method to imitate special typing classes
-        pass
-
-    def __eq__(self, other: object) -> bool:
-        return self.name == other
-
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    def __repr__(self) -> str:
-        return f'{self.__class__.__name__}({self.name!r})'
-
-    def __or__(self, other: Any) -> Any:
-        # When evaluating type hints, our forward ref can appear in type expressions,
-        # i.e. `Alias | None`. This means it needs to support ``__or__`` and ``__ror__``.
-        return typing.Union[self, other]  # ruff: ignore[non-pep604-annotation-union]  # pyrefly: ignore[not-a-type]
-
-    def __ror__(self, other: Any) -> Any:
-        return typing.Union[other, self]  # ruff: ignore[non-pep604-annotation-union]  # pyrefly: ignore[not-a-type]
-
-
-class TypeAliasModule:
-    """Pseudo module class for :confval:`autodoc_type_aliases`."""
-
-    def __init__(self, modname: str, mapping: Mapping[str, str]) -> None:
-        self.__modname = modname
-        self.__mapping = mapping
-
-        self.__module: ModuleType | None = None
-
-    def __getattr__(self, name: str) -> Any:
-        fullname = '.'.join(filter(None, [self.__modname, name]))
-        if fullname in self.__mapping:
-            # exactly matched
-            return TypeAliasForwardRef(self.__mapping[fullname])
-        else:
-            prefix = fullname + '.'
-            nested = {k: v for k, v in self.__mapping.items() if k.startswith(prefix)}
-            if nested:
-                # sub modules or classes found
-                return TypeAliasModule(fullname, nested)
-            else:
-                # no sub modules or classes found.
-                try:
-                    # return the real submodule if exists
-                    return import_module(fullname)
-                except ImportError:
-                    # return the real class
-                    if self.__module is None:
-                        self.__module = import_module(self.__modname)
-
-                    return getattr(self.__module, name)
-
-
-class TypeAliasNamespace(Mapping[str, Any]):
-    """Pseudo namespace class for :confval:`autodoc_type_aliases`.
-
-    Useful for looking up nested objects via ``namespace.foo.bar.Class``.
-    """
-
-    def __init__(self, mapping: Mapping[str, str]) -> None:
-        super().__init__()
-        self.__mapping = mapping
-
-    def __getitem__(self, key: object) -> Any:
-        if not isinstance(key, str):
-            raise KeyError
-        if key in self.__mapping:
-            # exactly matched
-            return TypeAliasForwardRef(self.__mapping[key])
-        else:
-            prefix = key + '.'
-            nested = {k: v for k, v in self.__mapping.items() if k.startswith(prefix)}
-            if nested:
-                # sub modules or classes found
-                return TypeAliasModule(key, nested)
-            else:
-                raise KeyError
-
-    def __contains__(self, key: object) -> bool:
-        if not isinstance(key, str):
-            return False
-        ns = self.__mapping
-        prefix = f'{key}.'
-        return key in ns or any(k.startswith(prefix) for k in ns)
-
-    def __iter__(self) -> Iterator[str]:
-        for k in self.__mapping:
-            yield k
-            for i in range(k.count('.')):
-                yield k.rsplit('.', i + 1)[0]
-
-    def __len__(self) -> int:
-        return sum(k.count('.') + 1 for k in self.__mapping)
-
-
-def _should_unwrap(subject: _SignatureType) -> bool:
+def _should_unwrap(subject: Callable) -> bool:
     """Check the function should be unwrapped on getting signature."""
-    __globals__ = getglobals(subject)
-    # contextmanger should be unwrapped
-    return (
-        __globals__.get('__name__') == 'contextlib'
-        and __globals__.get('__file__') == contextlib.__file__
-    )
+    if (safe_getattr(subject, '__globals__', None) and
+            subject.__globals__.get('__name__') == 'contextlib' and  # type: ignore
+            subject.__globals__.get('__file__') == contextlib.__file__):  # type: ignore
+        # contextmanger should be unwrapped
+        return True
+
+    return False
 
 
-# Python 3.14 uses deferred evaluation of annotations by default.
-# Using annotationlib's FORWARDREF format gives us more robust handling
-# of forward references in type annotations.
-signature_kwds: dict[str, Any] = {}
-if sys.version_info[:2] >= (3, 14):
-    import annotationlib  # type: ignore[import-not-found]
-
-    signature_kwds['annotation_format'] = annotationlib.Format.FORWARDREF
-
-
-def signature(
-    subject: _SignatureType,
-    bound_method: bool = False,
-    type_aliases: Mapping[str, str] | None = None,
-) -> Signature:
+def signature(subject: Callable, bound_method: bool = False, follow_wrapped: bool = None,
+              type_aliases: Dict = {}) -> inspect.Signature:
     """Return a Signature object for the given *subject*.
 
-    :param bound_method: Specify *subject* is a bound method or not.
-
-    When *subject* is a built-in callable, *bound_method* is ignored.
+    :param bound_method: Specify *subject* is a bound method or not
+    :param follow_wrapped: Same as ``inspect.signature()``.
     """
-    if type_aliases is None:
-        type_aliases = {}
+
+    if follow_wrapped is None:
+        follow_wrapped = True
+    else:
+        warnings.warn('The follow_wrapped argument of sphinx.util.inspect.signature() is '
+                      'deprecated', RemovedInSphinx50Warning, stacklevel=2)
 
     try:
-        if _should_unwrap(subject):
-            signature = inspect.signature(subject, **signature_kwds)  # type: ignore[arg-type]
+        try:
+            if _should_unwrap(subject):
+                signature = inspect.signature(subject)
+            else:
+                signature = inspect.signature(subject, follow_wrapped=follow_wrapped)
+        except ValueError:
+            # follow built-in wrappers up (ex. functools.lru_cache)
+            signature = inspect.signature(subject)
+        parameters = list(signature.parameters.values())
+        return_annotation = signature.return_annotation
+    except IndexError:
+        # Until python 3.6.4, cpython has been crashed on inspection for
+        # partialmethods not having any arguments.
+        # https://bugs.python.org/issue33009
+        if hasattr(subject, '_partialmethod'):
+            parameters = []
+            return_annotation = Parameter.empty
         else:
-            signature = inspect.signature(
-                subject,  # type: ignore[arg-type]
-                follow_wrapped=True,
-                **signature_kwds,
-            )
-    except ValueError:
-        # follow built-in wrappers up (ex. functools.lru_cache)
-        signature = inspect.signature(subject, **signature_kwds)  # type: ignore[arg-type]
-    parameters = list(signature.parameters.values())
-    return_annotation = signature.return_annotation
+            raise
 
     try:
         # Resolve annotations using ``get_type_hints()`` and type_aliases.
-        localns = TypeAliasNamespace(type_aliases)
-        annotations = typing.get_type_hints(subject, None, localns, include_extras=True)
+        annotations = typing.get_type_hints(subject, None, type_aliases)
         for i, param in enumerate(parameters):
             if param.name in annotations:
-                annotation = annotations[param.name]
-                if isinstance(annotation, TypeAliasForwardRef):
-                    annotation = annotation.name
-                parameters[i] = param.replace(annotation=annotation)
+                parameters[i] = param.replace(annotation=annotations[param.name])
         if 'return' in annotations:
-            if isinstance(annotations['return'], TypeAliasForwardRef):
-                return_annotation = annotations['return'].name
-            else:
-                return_annotation = annotations['return']
+            return_annotation = annotations['return']
     except Exception:
         # ``get_type_hints()`` does not support some kind of objects like partial,
         # ForwardRef and so on.
         pass
 
-    # For built-in objects, we use the signature that was specified
-    # by the extension module even if we detected the subject to be
-    # a possible bound method.
-    if bound_method and not inspect.isbuiltin(subject):
+    if bound_method:
         if inspect.ismethod(subject):
             # ``inspect.signature()`` considers the subject is a bound method and removes
             # first argument from signature.  Therefore no skips are needed here.
@@ -783,18 +571,40 @@ def signature(
     # pass an internal parameter __validate_parameters__=False to Signature
     #
     # For example, this helps a function having a default value `inspect._empty`.
-    # See: https://github.com/sphinx-doc/sphinx/issues/7935
-    return Signature(
-        parameters, return_annotation=return_annotation, __validate_parameters__=False
-    )
+    # refs: https://github.com/sphinx-doc/sphinx/issues/7935
+    return inspect.Signature(parameters, return_annotation=return_annotation,  # type: ignore
+                             __validate_parameters__=False)
 
 
-def evaluate_signature(
-    sig: Signature,
-    globalns: dict[str, Any] | None = None,
-    localns: Mapping[str, Any] | None = None,
-) -> Signature:
+def evaluate_signature(sig: inspect.Signature, globalns: Dict = None, localns: Dict = None
+                       ) -> inspect.Signature:
     """Evaluate unresolved type annotations in a signature object."""
+    def evaluate_forwardref(ref: ForwardRef, globalns: Dict, localns: Dict) -> Any:
+        """Evaluate a forward reference."""
+        if sys.version_info > (3, 9):
+            return ref._evaluate(globalns, localns, frozenset())
+        else:
+            return ref._evaluate(globalns, localns)
+
+    def evaluate(annotation: Any, globalns: Dict, localns: Dict) -> Any:
+        """Evaluate unresolved type annotation."""
+        try:
+            if isinstance(annotation, str):
+                ref = ForwardRef(annotation, True)
+                annotation = evaluate_forwardref(ref, globalns, localns)
+
+                if isinstance(annotation, ForwardRef):
+                    annotation = evaluate_forwardref(ref, globalns, localns)
+                elif isinstance(annotation, str):
+                    # might be a ForwardRef'ed annotation in overloaded functions
+                    ref = ForwardRef(annotation, True)
+                    annotation = evaluate_forwardref(ref, globalns, localns)
+        except (NameError, TypeError):
+            # failed to evaluate type. skipped.
+            pass
+
+        return annotation
+
     if globalns is None:
         globalns = {}
     if localns is None:
@@ -803,131 +613,47 @@ def evaluate_signature(
     parameters = list(sig.parameters.values())
     for i, param in enumerate(parameters):
         if param.annotation:
-            annotation = _evaluate(param.annotation, globalns, localns)
+            annotation = evaluate(param.annotation, globalns, localns)
             parameters[i] = param.replace(annotation=annotation)
 
     return_annotation = sig.return_annotation
     if return_annotation:
-        return_annotation = _evaluate(return_annotation, globalns, localns)
+        return_annotation = evaluate(return_annotation, globalns, localns)
 
     return sig.replace(parameters=parameters, return_annotation=return_annotation)
 
 
-def _evaluate_forwardref(
-    ref: ForwardRef,
-    globalns: dict[str, Any] | None,
-    localns: Mapping[str, Any] | None,
-) -> Any:
-    """Evaluate a forward reference."""
-    if sys.version_info[:2] >= (3, 14):
-        # https://docs.python.org/dev/library/annotationlib.html#annotationlib.ForwardRef.evaluate
-        # https://docs.python.org/dev/library/typing.html#typing.evaluate_forward_ref
-        return typing.evaluate_forward_ref(ref, globals=globalns, locals=localns)
-    return ref._evaluate(  # pyright: ignore[reportDeprecated]
-        globalns, localns, type_params=(), recursive_guard=frozenset()
-    )
+def stringify_signature(sig: inspect.Signature, show_annotation: bool = True,
+                        show_return_annotation: bool = True) -> str:
+    """Stringify a Signature object.
 
-
-def _evaluate(
-    annotation: Any,
-    globalns: dict[str, Any],
-    localns: Mapping[str, Any],
-) -> Any:
-    """Evaluate unresolved type annotation."""
-    try:
-        if isinstance(annotation, str):
-            ref = ForwardRef(annotation)
-            annotation = _evaluate_forwardref(ref, globalns, localns)
-
-            if isinstance(annotation, ForwardRef):
-                annotation = _evaluate_forwardref(ref, globalns, localns)
-            elif isinstance(annotation, str):
-                # might be a ForwardRef'ed annotation in overloaded functions
-                ref = ForwardRef(annotation)
-                annotation = _evaluate_forwardref(ref, globalns, localns)
-    except (NameError, TypeError):
-        # failed to evaluate type. skipped.
-        pass
-
-    return annotation
-
-
-def stringify_signature(
-    sig: Signature,
-    show_annotation: bool = True,
-    show_return_annotation: bool = True,
-    unqualified_typehints: bool = False,
-    short_literals: bool = False,
-) -> str:
-    """Stringify a :class:`~inspect.Signature` object.
-
-    :param show_annotation: If enabled, show annotations on the signature
-    :param show_return_annotation: If enabled, show annotation of the return value
-    :param unqualified_typehints: If enabled, show annotations as unqualified
-                                  (ex. io.StringIO -> StringIO)
-    :param short_literals: If enabled, use short literal types.
+    :param show_annotation: Show annotation in result
     """
-    args, retann = _stringify_signature_to_parts(
-        sig=sig,
-        show_annotation=show_annotation,
-        show_return_annotation=show_return_annotation,
-        unqualified_typehints=unqualified_typehints,
-        short_literals=short_literals,
-    )
-    if retann:
-        return f'{args} -> {retann}'
-    return str(args)
-
-
-def _stringify_signature_to_parts(
-    sig: Signature,
-    show_annotation: bool = True,
-    show_return_annotation: bool = True,
-    unqualified_typehints: bool = False,
-    short_literals: bool = False,
-) -> tuple[str, str]:
-    mode: _StringifyMode
-    if unqualified_typehints:
-        mode = 'smart'
-    else:
-        mode = 'fully-qualified'
-
-    EMPTY = Parameter.empty
-
     args = []
     last_kind = None
     for param in sig.parameters.values():
-        if (
-            param.kind != Parameter.POSITIONAL_ONLY
-            and last_kind == Parameter.POSITIONAL_ONLY
-        ):
+        if param.kind != param.POSITIONAL_ONLY and last_kind == param.POSITIONAL_ONLY:
             # PEP-570: Separator for Positional Only Parameter: /
             args.append('/')
-        if param.kind == Parameter.KEYWORD_ONLY and last_kind in {
-            Parameter.POSITIONAL_OR_KEYWORD,
-            Parameter.POSITIONAL_ONLY,
-            None,
-        }:
+        if param.kind == param.KEYWORD_ONLY and last_kind in (param.POSITIONAL_OR_KEYWORD,
+                                                              param.POSITIONAL_ONLY,
+                                                              None):
             # PEP-3102: Separator for Keyword Only Parameter: *
             args.append('*')
 
         arg = StringIO()
-        if param.kind is Parameter.VAR_POSITIONAL:
+        if param.kind == param.VAR_POSITIONAL:
             arg.write('*' + param.name)
-        elif param.kind is Parameter.VAR_KEYWORD:
+        elif param.kind == param.VAR_KEYWORD:
             arg.write('**' + param.name)
         else:
             arg.write(param.name)
 
-        if show_annotation and param.annotation is not EMPTY:
+        if show_annotation and param.annotation is not param.empty:
             arg.write(': ')
-            arg.write(
-                stringify_annotation(
-                    param.annotation, mode, short_literals=short_literals
-                )
-            )
-        if param.default is not EMPTY:
-            if show_annotation and param.annotation is not EMPTY:
+            arg.write(stringify_annotation(param.annotation))
+        if param.default is not param.empty:
+            if show_annotation and param.annotation is not param.empty:
                 arg.write(' = ')
             else:
                 arg.write('=')
@@ -936,106 +662,235 @@ def _stringify_signature_to_parts(
         args.append(arg.getvalue())
         last_kind = param.kind
 
-    if last_kind is Parameter.POSITIONAL_ONLY:
+    if last_kind == Parameter.POSITIONAL_ONLY:
         # PEP-570: Separator for Positional Only Parameter: /
         args.append('/')
 
-    concatenated_args = ', '.join(args)
-    concatenated_args = f'({concatenated_args})'
-    if (
-        sig.return_annotation is EMPTY
-        or not show_annotation
-        or not show_return_annotation
-    ):
-        retann = ''
+    if (sig.return_annotation is Parameter.empty or
+            show_annotation is False or
+            show_return_annotation is False):
+        return '(%s)' % ', '.join(args)
     else:
-        retann = stringify_annotation(
-            sig.return_annotation, mode, short_literals=short_literals
-        )
-    return concatenated_args, retann
+        annotation = stringify_annotation(sig.return_annotation)
+        return '(%s) -> %s' % (', '.join(args), annotation)
 
 
-def signature_from_str(signature: str) -> Signature:
-    """Create a :class:`~inspect.Signature` object from a string."""
+def signature_from_str(signature: str) -> inspect.Signature:
+    """Create a Signature object from string."""
     code = 'def func' + signature + ': pass'
     module = ast.parse(code)
-    function = typing.cast('ast.FunctionDef', module.body[0])
+    function = cast(ast.FunctionDef, module.body[0])  # type: ignore
 
     return signature_from_ast(function, code)
 
 
-def signature_from_ast(node: ast.FunctionDef, code: str = '') -> Signature:
-    """Create a :class:`~inspect.Signature` object from an AST node."""
-    EMPTY = Parameter.empty
+def signature_from_ast(node: ast.FunctionDef, code: str = '') -> inspect.Signature:
+    """Create a Signature object from AST *node*."""
+    args = node.args
+    defaults = list(args.defaults)
+    params = []
+    if hasattr(args, "posonlyargs"):
+        posonlyargs = len(args.posonlyargs)  # type: ignore
+        positionals = posonlyargs + len(args.args)
+    else:
+        posonlyargs = 0
+        positionals = len(args.args)
 
-    args: ast.arguments = node.args
-    defaults: tuple[ast.expr | None, ...] = tuple(args.defaults)
-    pos_only_offset = len(args.posonlyargs)
-    defaults_offset = pos_only_offset + len(args.args) - len(defaults)
-    # The sequence ``D = args.defaults`` contains non-None AST expressions,
-    # so we can use ``None`` as a sentinel value for that to indicate that
-    # there is no default value for a specific parameter.
-    #
-    # Let *p* be the number of positional-only and positional-or-keyword
-    # arguments. Note that ``0 <= len(D) <= p`` and ``D[0]`` is the default
-    # value corresponding to a positional-only *or* a positional-or-keyword
-    # argument. Since a non-default argument cannot follow a default argument,
-    # the sequence *D* can be completed on the left by adding None sentinels
-    # so that ``len(D) == p`` and ``D[i]`` is the *i*-th default argument.
-    defaults = (None,) * defaults_offset + defaults
+    for _ in range(len(defaults), positionals):
+        defaults.insert(0, Parameter.empty)
 
-    # construct the parameter list
-    params: list[Parameter] = []
+    if hasattr(args, "posonlyargs"):
+        for i, arg in enumerate(args.posonlyargs):  # type: ignore
+            if defaults[i] is Parameter.empty:
+                default = Parameter.empty
+            else:
+                default = ast_unparse(defaults[i], code)
 
-    # positional-only arguments (introduced in Python 3.8)
-    for arg, defexpr in zip(args.posonlyargs, defaults, strict=False):
-        params.append(_define(Parameter.POSITIONAL_ONLY, arg, code, defexpr=defexpr))
+            annotation = ast_unparse(arg.annotation, code) or Parameter.empty
+            params.append(Parameter(arg.arg, Parameter.POSITIONAL_ONLY,
+                                    default=default, annotation=annotation))
 
-    # normal arguments
-    for arg, defexpr in zip(args.args, defaults[pos_only_offset:], strict=False):
-        params.append(
-            _define(Parameter.POSITIONAL_OR_KEYWORD, arg, code, defexpr=defexpr)
-        )
+    for i, arg in enumerate(args.args):
+        if defaults[i + posonlyargs] is Parameter.empty:
+            default = Parameter.empty
+        else:
+            default = ast_unparse(defaults[i + posonlyargs], code)
 
-    # variadic positional argument (no possible default expression)
+        annotation = ast_unparse(arg.annotation, code) or Parameter.empty
+        params.append(Parameter(arg.arg, Parameter.POSITIONAL_OR_KEYWORD,
+                                default=default, annotation=annotation))
+
     if args.vararg:
-        params.append(
-            _define(Parameter.VAR_POSITIONAL, args.vararg, code, defexpr=None)
-        )
+        annotation = ast_unparse(args.vararg.annotation, code) or Parameter.empty
+        params.append(Parameter(args.vararg.arg, Parameter.VAR_POSITIONAL,
+                                annotation=annotation))
 
-    # keyword-only arguments
-    for arg, defexpr in zip(args.kwonlyargs, args.kw_defaults, strict=False):
-        params.append(_define(Parameter.KEYWORD_ONLY, arg, code, defexpr=defexpr))
+    for i, arg in enumerate(args.kwonlyargs):
+        default = ast_unparse(args.kw_defaults[i], code) or Parameter.empty
+        annotation = ast_unparse(arg.annotation, code) or Parameter.empty
+        params.append(Parameter(arg.arg, Parameter.KEYWORD_ONLY, default=default,
+                                annotation=annotation))
 
-    # variadic keyword argument (no possible default expression)
     if args.kwarg:
-        params.append(_define(Parameter.VAR_KEYWORD, args.kwarg, code, defexpr=None))
+        annotation = ast_unparse(args.kwarg.annotation, code) or Parameter.empty
+        params.append(Parameter(args.kwarg.arg, Parameter.VAR_KEYWORD,
+                                annotation=annotation))
 
-    return_annotation = ast_unparse(node.returns, code) or EMPTY
-    return Signature(params, return_annotation=return_annotation)
+    return_annotation = ast_unparse(node.returns, code) or Parameter.empty
 
-
-def _define(
-    kind: _ParameterKind,
-    arg: ast.arg,
-    code: str,
-    *,
-    defexpr: ast.expr | None,
-) -> Parameter:
-    EMPTY = Parameter.empty
-
-    default = EMPTY if defexpr is None else DefaultValue(ast_unparse(defexpr, code))
-    annotation = ast_unparse(arg.annotation, code) or EMPTY
-    return Parameter(arg.arg, kind, default=default, annotation=annotation)
+    return inspect.Signature(params, return_annotation=return_annotation)
 
 
-def getdoc(
-    obj: Any,
-    attrgetter: _AttrGetter = safe_getattr,
-    allow_inherited: bool = False,
-    cls: Any = None,
-    name: str | None = None,
-) -> str | None:
+class Signature:
+    """The Signature object represents the call signature of a callable object and
+    its return annotation.
+    """
+
+    empty = inspect.Signature.empty
+
+    def __init__(self, subject: Callable, bound_method: bool = False,
+                 has_retval: bool = True) -> None:
+        warnings.warn('sphinx.util.inspect.Signature() is deprecated',
+                      RemovedInSphinx40Warning, stacklevel=2)
+
+        # check subject is not a built-in class (ex. int, str)
+        if (isinstance(subject, type) and
+                is_builtin_class_method(subject, "__new__") and
+                is_builtin_class_method(subject, "__init__")):
+            raise TypeError("can't compute signature for built-in type {}".format(subject))
+
+        self.subject = subject
+        self.has_retval = has_retval
+        self.partialmethod_with_noargs = False
+
+        try:
+            self.signature = inspect.signature(subject)  # type: Optional[inspect.Signature]
+        except IndexError:
+            # Until python 3.6.4, cpython has been crashed on inspection for
+            # partialmethods not having any arguments.
+            # https://bugs.python.org/issue33009
+            if hasattr(subject, '_partialmethod'):
+                self.signature = None
+                self.partialmethod_with_noargs = True
+            else:
+                raise
+
+        try:
+            self.annotations = typing.get_type_hints(subject)
+        except Exception:
+            # get_type_hints() does not support some kind of objects like partial,
+            # ForwardRef and so on.  For them, it raises an exception. In that case,
+            # we try to build annotations from argspec.
+            self.annotations = {}
+
+        if bound_method:
+            # client gives a hint that the subject is a bound method
+
+            if inspect.ismethod(subject):
+                # inspect.signature already considers the subject is bound method.
+                # So it is not need to skip first argument.
+                self.skip_first_argument = False
+            else:
+                self.skip_first_argument = True
+        else:
+            # inspect.signature recognizes type of method properly without any hints
+            self.skip_first_argument = False
+
+    @property
+    def parameters(self) -> Mapping:
+        if self.partialmethod_with_noargs:
+            return {}
+        else:
+            return self.signature.parameters
+
+    @property
+    def return_annotation(self) -> Any:
+        if self.signature:
+            if self.has_retval:
+                return self.signature.return_annotation
+            else:
+                return Parameter.empty
+        else:
+            return None
+
+    def format_args(self, show_annotation: bool = True) -> str:
+        def get_annotation(param: Parameter) -> Any:
+            if isinstance(param.annotation, str) and param.name in self.annotations:
+                return self.annotations[param.name]
+            else:
+                return param.annotation
+
+        args = []
+        last_kind = None
+        for i, param in enumerate(self.parameters.values()):
+            # skip first argument if subject is bound method
+            if self.skip_first_argument and i == 0:
+                continue
+
+            arg = StringIO()
+
+            # insert '*' between POSITIONAL args and KEYWORD_ONLY args::
+            #     func(a, b, *, c, d):
+            if param.kind == param.KEYWORD_ONLY and last_kind in (param.POSITIONAL_OR_KEYWORD,
+                                                                  param.POSITIONAL_ONLY,
+                                                                  None):
+                args.append('*')
+
+            if param.kind in (param.POSITIONAL_ONLY,
+                              param.POSITIONAL_OR_KEYWORD,
+                              param.KEYWORD_ONLY):
+                arg.write(param.name)
+                if show_annotation and param.annotation is not param.empty:
+                    arg.write(': ')
+                    arg.write(stringify_annotation(get_annotation(param)))
+                if param.default is not param.empty:
+                    if param.annotation is param.empty or show_annotation is False:
+                        arg.write('=')
+                        arg.write(object_description(param.default))
+                    else:
+                        arg.write(' = ')
+                        arg.write(object_description(param.default))
+            elif param.kind == param.VAR_POSITIONAL:
+                arg.write('*')
+                arg.write(param.name)
+                if show_annotation and param.annotation is not param.empty:
+                    arg.write(': ')
+                    arg.write(stringify_annotation(get_annotation(param)))
+            elif param.kind == param.VAR_KEYWORD:
+                arg.write('**')
+                arg.write(param.name)
+                if show_annotation and param.annotation is not param.empty:
+                    arg.write(': ')
+                    arg.write(stringify_annotation(get_annotation(param)))
+
+            args.append(arg.getvalue())
+            last_kind = param.kind
+
+        if self.return_annotation is Parameter.empty or show_annotation is False:
+            return '(%s)' % ', '.join(args)
+        else:
+            if 'return' in self.annotations:
+                annotation = stringify_annotation(self.annotations['return'])
+            else:
+                annotation = stringify_annotation(self.return_annotation)
+
+            return '(%s) -> %s' % (', '.join(args), annotation)
+
+    def format_annotation(self, annotation: Any) -> str:
+        """Return formatted representation of a type annotation."""
+        return stringify_annotation(annotation)
+
+    def format_annotation_new(self, annotation: Any) -> str:
+        """format_annotation() for py37+"""
+        return stringify_annotation(annotation)
+
+    def format_annotation_old(self, annotation: Any) -> str:
+        """format_annotation() for py36 or below"""
+        return stringify_annotation(annotation)
+
+
+def getdoc(obj: Any, attrgetter: Callable = safe_getattr,
+           allow_inherited: bool = False, cls: Any = None, name: str = None) -> str:
     """Get the docstring for the object.
 
     This tries to obtain the docstring for some kind of objects additionally:
@@ -1044,48 +899,20 @@ def getdoc(
     * inherited docstring
     * inherited decorated methods
     """
-    if cls and name and is_classmethod_like(obj, cls, name):
-        for basecls in getmro(cls):
-            meth = basecls.__dict__.get(name)
-            if not meth:
-                continue
-            # Built-in class methods do not have '__func__'
-            # but they may have a docstring.
-            if hasattr(meth, '__func__') or is_classmethod_descriptor(meth):
-                doc: str | None = getdoc(getattr(meth, '__func__', meth))
-                if doc is not None or not allow_inherited:
-                    return doc
-
-    doc = _getdoc_internal(obj)
+    doc = attrgetter(obj, '__doc__', None)
     if ispartial(obj) and doc == obj.__class__.__doc__:
         return getdoc(obj.func)
     elif doc is None and allow_inherited:
-        if cls and name:
-            # Check a docstring of the attribute or method from super classes.
-            for basecls in getmro(cls):
+        doc = inspect.getdoc(obj)
+
+        if doc is None and cls:
+            # inspect.getdoc() does not support some kind of inherited and decorated methods.
+            # This tries to obtain the docstring from super classes.
+            for basecls in getattr(cls, '__mro__', []):
                 meth = safe_getattr(basecls, name, None)
                 if meth is not None:
-                    doc = _getdoc_internal(meth)
-                    if doc is not None:
+                    doc = inspect.getdoc(meth)
+                    if doc:
                         break
 
-            if doc is None:
-                # retry using `inspect.getdoc()`
-                for basecls in getmro(cls):
-                    meth = safe_getattr(basecls, name, None)
-                    if meth is not None:
-                        doc = inspect.getdoc(meth)
-                        if doc is not None:
-                            break
-
-        if doc is None:
-            doc = inspect.getdoc(obj)
-
     return doc
-
-
-def _getdoc_internal(obj: Any, /) -> str | None:
-    doc = safe_getattr(obj, '__doc__', None)
-    if isinstance(doc, str):
-        return doc
-    return None

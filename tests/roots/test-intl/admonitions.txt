@@ -2,8 +2,7 @@
 
 Admonitions
 ==================
-.. https://github.com/sphinx-doc/sphinx/issues/1206
-   gettext did not translate admonition directive's title
+.. #1206 gettext did not translate admonition directive's title
 
 .. attention:: attention title
 

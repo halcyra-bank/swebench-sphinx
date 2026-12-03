@@ -1,59 +1,54 @@
-"""Render math in HTML via dvipng or dvisvgm."""
+"""
+    sphinx.ext.imgmath
+    ~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Render math in HTML via dvipng or dvisvgm.
 
-__all__ = ()
+    :copyright: Copyright 2007-2020 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
-import base64
-import contextlib
-import os
-import os.path
+import posixpath
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
-from hashlib import sha1
-from pathlib import Path
-from subprocess import CalledProcessError
-from typing import TYPE_CHECKING
+from os import path
+from subprocess import PIPE, CalledProcessError
+from typing import Any, Dict, List, Tuple
 
 from docutils import nodes
+from docutils.nodes import Element
 
 import sphinx
 from sphinx import package_dir
+from sphinx.application import Sphinx
+from sphinx.builders import Builder
+from sphinx.config import Config
+from sphinx.deprecation import RemovedInSphinx40Warning, deprecated_alias
 from sphinx.errors import SphinxError
 from sphinx.locale import _, __
-from sphinx.util import logging
+from sphinx.util import logging, sha1
 from sphinx.util.math import get_node_equation_number, wrap_displaymath
+from sphinx.util.osutil import ensuredir
 from sphinx.util.png import read_png_depth, write_png_depth
 from sphinx.util.template import LaTeXRenderer
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from docutils.nodes import Element
-
-    from sphinx.application import Sphinx
-    from sphinx.config import Config
-    from sphinx.util._pathlib import _StrPath
-    from sphinx.util.typing import ExtensionMetadata
-    from sphinx.writers.html5 import HTML5Translator
+from sphinx.writers.html import HTMLTranslator
 
 logger = logging.getLogger(__name__)
 
-templates_path = package_dir.joinpath('templates', 'imgmath')
+templates_path = path.join(package_dir, 'templates', 'imgmath')
 
 
 class MathExtError(SphinxError):
     category = 'Math extension error'
 
-    def __init__(
-        self, msg: str, stderr: str | None = None, stdout: str | None = None
-    ) -> None:
+    def __init__(self, msg: str, stderr: bytes = None, stdout: bytes = None) -> None:
         if stderr:
-            msg += '\n[stderr]\n' + stderr
+            msg += '\n[stderr]\n' + stderr.decode(sys.getdefaultencoding(), 'replace')
         if stdout:
-            msg += '\n[stdout]\n' + stdout
+            msg += '\n[stdout]\n' + stdout.decode(sys.getdefaultencoding(), 'replace')
         super().__init__(msg)
 
 
@@ -63,15 +58,43 @@ class InvokeError(SphinxError):
 
 SUPPORT_FORMAT = ('png', 'svg')
 
-depth_re = re.compile(r'\[\d+ depth=(-?\d+)\]')
-depthsvg_re = re.compile(r'.*, depth=(.*)pt')
+DOC_HEAD = r'''
+\documentclass[12pt]{article}
+\usepackage[utf8x]{inputenc}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{amssymb}
+\usepackage{amsfonts}
+\usepackage{anyfontsize}
+\usepackage{bm}
+\pagestyle{empty}
+'''
+
+DOC_BODY = r'''
+\begin{document}
+\fontsize{%d}{%d}\selectfont %s
+\end{document}
+'''
+
+DOC_BODY_PREVIEW = r'''
+\usepackage[active]{preview}
+\begin{document}
+\begin{preview}
+\fontsize{%s}{%s}\selectfont %s
+\end{preview}
+\end{document}
+'''
+
+depth_re = re.compile(br'\[\d+ depth=(-?\d+)\]')
+depthsvg_re = re.compile(br'.*, depth=(.*)pt')
 depthsvgcomment_re = re.compile(r'<!-- DEPTH=(-?\d+) -->')
 
 
-def read_svg_depth(filename: str | os.PathLike[str]) -> int | None:
-    """Read the depth from comment at last line of SVG file"""
-    with open(filename, encoding='utf-8') as f:
-        for line in f:  # ruff: ignore[unused-loop-control-variable]
+def read_svg_depth(filename: str) -> int:
+    """Read the depth from comment at last line of SVG file
+    """
+    with open(filename) as f:
+        for line in f:
             pass
         # Only last line is checked
         matched = depthsvgcomment_re.match(line)
@@ -80,158 +103,146 @@ def read_svg_depth(filename: str | os.PathLike[str]) -> int | None:
         return None
 
 
-def write_svg_depth(filename: Path, depth: int) -> None:
-    """Write the depth to SVG file as a comment at end of file"""
-    with open(filename, 'a', encoding='utf-8') as f:
+def write_svg_depth(filename: str, depth: int) -> None:
+    """Write the depth to SVG file as a comment at end of file
+    """
+    with open(filename, 'a') as f:
         f.write('\n<!-- DEPTH=%s -->' % depth)
 
 
-def generate_latex_macro(
-    image_format: str,
-    math: str,
-    config: Config,
-    confdir: _StrPath,
-) -> str:
+def generate_latex_macro(image_format: str,
+                         math: str, config: Config, confdir: str = '') -> str:
     """Generate LaTeX macro."""
     variables = {
         'fontsize': config.imgmath_font_size,
-        'baselineskip': round(config.imgmath_font_size * 1.2),
+        'baselineskip': int(round(config.imgmath_font_size * 1.2)),
         'preamble': config.imgmath_latex_preamble,
-        # the dvips option is important when imgmath_latex in {"xelatex", "tectonic"},
-        # it has no impact when imgmath_latex="latex"
-        'tightpage': '' if image_format == 'png' else ',dvips,tightpage',
-        'math': math,
+        'tightpage': '' if image_format == 'png' else ',tightpage',
+        'math': math
     }
 
     if config.imgmath_use_preview:
-        template_name = 'preview.tex'
+        template_name = 'preview.tex_t'
     else:
-        template_name = 'template.tex'
+        template_name = 'template.tex_t'
 
     for template_dir in config.templates_path:
-        for template_suffix in ('.jinja', '_t'):
-            template = confdir / template_dir / (template_name + template_suffix)
-            if template.exists():
-                return LaTeXRenderer().render(template, variables)
+        template = path.join(confdir, template_dir, template_name)
+        if path.exists(template):
+            return LaTeXRenderer().render(template, variables)
 
-    return LaTeXRenderer([templates_path]).render(template_name + '.jinja', variables)
+    return LaTeXRenderer(templates_path).render(template_name, variables)
 
 
-def compile_math(latex: str, *, config: Config) -> Path:
+def ensure_tempdir(builder: Builder) -> str:
+    """Create temporary directory.
+
+    use only one tempdir per build -- the use of a directory is cleaner
+    than using temporary files, since we can clean up everything at once
+    just removing the whole directory (see cleanup_tempdir)
+    """
+    if not hasattr(builder, '_imgmath_tempdir'):
+        builder._imgmath_tempdir = tempfile.mkdtemp()  # type: ignore
+
+    return builder._imgmath_tempdir  # type: ignore
+
+
+def compile_math(latex: str, builder: Builder) -> str:
     """Compile LaTeX macros for math to DVI."""
-    tempdir = Path(tempfile.mkdtemp(suffix='-sphinx-imgmath'))
-    filename = tempdir / 'math.tex'
+    tempdir = ensure_tempdir(builder)
+    filename = path.join(tempdir, 'math.tex')
     with open(filename, 'w', encoding='utf-8') as f:
         f.write(latex)
-
-    imgmath_latex_name = os.path.basename(config.imgmath_latex)
 
     # build latex command; old versions of latex don't have the
     # --output-directory option, so we have to manually chdir to the
     # temp dir to run it.
-    command = [config.imgmath_latex]
-    if imgmath_latex_name != 'tectonic':
-        command.append('--interaction=nonstopmode')
+    command = [builder.config.imgmath_latex, '--interaction=nonstopmode']
     # add custom args from the config file
-    command.extend(config.imgmath_latex_args)
+    command.extend(builder.config.imgmath_latex_args)
     command.append('math.tex')
 
     try:
-        subprocess.run(
-            command, capture_output=True, cwd=tempdir, check=True, encoding='ascii'
-        )
-        if imgmath_latex_name in {'xelatex', 'tectonic'}:
-            return tempdir / 'math.xdv'
-        else:
-            return tempdir / 'math.dvi'
+        subprocess.run(command, stdout=PIPE, stderr=PIPE, cwd=tempdir, check=True)
+        return path.join(tempdir, 'math.dvi')
     except OSError as exc:
-        logger.warning(
-            __(
-                'LaTeX command %r cannot be run (needed for math '
-                'display), check the imgmath_latex setting'
-            ),
-            config.imgmath_latex,
-        )
+        logger.warning(__('LaTeX command %r cannot be run (needed for math '
+                          'display), check the imgmath_latex setting'),
+                       builder.config.imgmath_latex)
         raise InvokeError from exc
     except CalledProcessError as exc:
-        msg = 'latex exited with error'
-        raise MathExtError(msg, exc.stderr, exc.stdout) from exc
+        raise MathExtError('latex exited with error', exc.stderr, exc.stdout) from exc
 
 
-def convert_dvi_to_image(
-    command: Sequence[str | os.PathLike[str]], name: str
-) -> tuple[str, str]:
+def convert_dvi_to_image(command: List[str], name: str) -> Tuple[bytes, bytes]:
     """Convert DVI file to specific image format."""
     try:
-        ret = subprocess.run(command, capture_output=True, check=True, encoding='ascii')
+        ret = subprocess.run(command, stdout=PIPE, stderr=PIPE, check=True)
         return ret.stdout, ret.stderr
     except OSError as exc:
-        logger.warning(
-            __(
-                '%s command %r cannot be run (needed for math '
-                'display), check the imgmath_%s setting'
-            ),
-            name,
-            command[0],
-            name,
-        )
+        logger.warning(__('%s command %r cannot be run (needed for math '
+                          'display), check the imgmath_%s setting'),
+                       name, command[0], name)
         raise InvokeError from exc
     except CalledProcessError as exc:
-        msg = f'{name} exited with error'
-        raise MathExtError(msg, exc.stderr, exc.stdout) from exc
+        raise MathExtError('%s exited with error' % name, exc.stderr, exc.stdout) from exc
 
 
-def convert_dvi_to_png(dvipath: Path, out_path: Path, *, config: Config) -> int | None:
+def convert_dvi_to_png(dvipath: str, builder: Builder) -> Tuple[str, int]:
     """Convert DVI file to PNG image."""
+    tempdir = ensure_tempdir(builder)
+    filename = path.join(tempdir, 'math.png')
+
     name = 'dvipng'
-    command = [config.imgmath_dvipng, '-o', out_path, '-T', 'tight', '-z9']
-    command.extend(config.imgmath_dvipng_args)
-    if config.imgmath_use_preview:
+    command = [builder.config.imgmath_dvipng, '-o', filename, '-T', 'tight', '-z9']
+    command.extend(builder.config.imgmath_dvipng_args)
+    if builder.config.imgmath_use_preview:
         command.append('--depth')
     command.append(dvipath)
 
-    stdout, _stderr = convert_dvi_to_image(command, name)
+    stdout, stderr = convert_dvi_to_image(command, name)
 
     depth = None
-    if config.imgmath_use_preview:
+    if builder.config.imgmath_use_preview:
         for line in stdout.splitlines():
             matched = depth_re.match(line)
             if matched:
                 depth = int(matched.group(1))
-                write_png_depth(out_path, depth)
+                write_png_depth(filename, depth)
                 break
 
-    return depth
+    return filename, depth
 
 
-def convert_dvi_to_svg(dvipath: Path, out_path: Path, *, config: Config) -> int | None:
+def convert_dvi_to_svg(dvipath: str, builder: Builder) -> Tuple[str, int]:
     """Convert DVI file to SVG image."""
+    tempdir = ensure_tempdir(builder)
+    filename = path.join(tempdir, 'math.svg')
+
     name = 'dvisvgm'
-    command = [config.imgmath_dvisvgm, '-o', out_path]
-    command.extend(config.imgmath_dvisvgm_args)
+    command = [builder.config.imgmath_dvisvgm, '-o', filename]
+    command.extend(builder.config.imgmath_dvisvgm_args)
     command.append(dvipath)
 
-    _stdout, stderr = convert_dvi_to_image(command, name)
+    stdout, stderr = convert_dvi_to_image(command, name)
 
     depth = None
-    if config.imgmath_use_preview:
+    if builder.config.imgmath_use_preview:
         for line in stderr.splitlines():  # not stdout !
             matched = depthsvg_re.match(line)
             if matched:
                 depth = round(float(matched.group(1)) * 100 / 72.27)  # assume 100ppi
-                write_svg_depth(out_path, depth)
+                write_svg_depth(filename, depth)
                 break
 
-    return depth
+    return filename, depth
 
 
-def render_math(
-    self: HTML5Translator, math: str, *, config: Config
-) -> tuple[_StrPath | None, int | None]:
+def render_math(self: HTMLTranslator, math: str) -> Tuple[str, int]:
     """Render the LaTeX math expression *math* using latex and dvipng or
     dvisvgm.
 
-    Return the image absolute filename and the "depth",
+    Return the filename relative to the built document and the "depth",
     that is, the distance of image bottom and baseline in pixels, if the
     option to use preview_latex is switched on.
 
@@ -241,127 +252,104 @@ def render_math(
     docs successfully).  If the programs are there, however, they may not fail
     since that indicates a problem in the math source.
     """
-    image_format = config.imgmath_image_format.lower()
+    image_format = self.builder.config.imgmath_image_format.lower()
     if image_format not in SUPPORT_FORMAT:
-        unsupported_format_msg = 'imgmath_image_format must be either "png" or "svg"'
-        raise MathExtError(unsupported_format_msg)
+        raise MathExtError('imgmath_image_format must be either "png" or "svg"')
 
-    latex = generate_latex_macro(image_format, math, config, self.builder.confdir)
+    latex = generate_latex_macro(image_format,
+                                 math,
+                                 self.builder.config,
+                                 self.builder.confdir)
 
-    filename = (
-        f'{sha1(latex.encode(), usedforsecurity=False).hexdigest()}.{image_format}'
-    )
-    generated_path = self.builder.outdir / self.builder.imagedir / 'math' / filename
-    generated_path.parent.mkdir(parents=True, exist_ok=True)
-    if generated_path.is_file():
+    filename = "%s.%s" % (sha1(latex.encode()).hexdigest(), image_format)
+    relfn = posixpath.join(self.builder.imgpath, 'math', filename)
+    outfn = path.join(self.builder.outdir, self.builder.imagedir, 'math', filename)
+    if path.isfile(outfn):
         if image_format == 'png':
-            depth = read_png_depth(generated_path)
+            depth = read_png_depth(outfn)
         elif image_format == 'svg':
-            depth = read_svg_depth(generated_path)
-        return generated_path, depth
+            depth = read_svg_depth(outfn)
+        return relfn, depth
 
     # if latex or dvipng (dvisvgm) has failed once, don't bother to try again
-    latex_failed = hasattr(self.builder, '_imgmath_warned_latex')
-    trans_failed = hasattr(self.builder, '_imgmath_warned_image_translator')
-    if latex_failed or trans_failed:
+    if hasattr(self.builder, '_imgmath_warned_latex') or \
+       hasattr(self.builder, '_imgmath_warned_image_translator'):
         return None, None
 
     # .tex -> .dvi
     try:
-        dvipath = compile_math(latex, config=config)
+        dvipath = compile_math(latex, self.builder)
     except InvokeError:
-        self.builder._imgmath_warned_latex = True  # type: ignore[attr-defined]
+        self.builder._imgmath_warned_latex = True  # type: ignore
         return None, None
 
     # .dvi -> .png/.svg
     try:
         if image_format == 'png':
-            depth = convert_dvi_to_png(dvipath, generated_path, config=config)
+            imgpath, depth = convert_dvi_to_png(dvipath, self.builder)
         elif image_format == 'svg':
-            depth = convert_dvi_to_svg(dvipath, generated_path, config=config)
+            imgpath, depth = convert_dvi_to_svg(dvipath, self.builder)
     except InvokeError:
-        self.builder._imgmath_warned_image_translator = True  # type: ignore[attr-defined]
+        self.builder._imgmath_warned_image_translator = True  # type: ignore
         return None, None
 
-    return generated_path, depth
+    # Move generated image on tempdir to build dir
+    ensuredir(path.dirname(outfn))
+    shutil.move(imgpath, outfn)
+
+    return relfn, depth
 
 
-def render_maths_to_base64(image_format: str, generated_path: Path) -> str:
-    with open(generated_path, 'rb') as f:
-        content = f.read()
-    encoded = base64.b64encode(content).decode(encoding='utf-8')
-    if image_format == 'png':
-        return f'data:image/png;base64,{encoded}'
-    if image_format == 'svg':
-        return f'data:image/svg+xml;base64,{encoded}'
-    unsupported_format_msg = 'imgmath_image_format must be either "png" or "svg"'
-    raise MathExtError(unsupported_format_msg)
-
-
-def clean_up_files(app: Sphinx, exc: Exception) -> None:
+def cleanup_tempdir(app: Sphinx, exc: Exception) -> None:
     if exc:
         return
+    if not hasattr(app.builder, '_imgmath_tempdir'):
+        return
+    try:
+        shutil.rmtree(app.builder._mathpng_tempdir)  # type: ignore
+    except Exception:
+        pass
 
-    if app.config.imgmath_embed:
-        # in embed mode, the images are still generated in the math output dir
-        # to be shared across workers, but are not useful to the final document
-        with contextlib.suppress(Exception):
-            shutil.rmtree(app.builder.outdir / app.builder.imagedir / 'math')
 
-
-def get_tooltip(self: HTML5Translator, node: Element, *, config: Config) -> str:
-    if config.imgmath_add_tooltips:
-        return f' alt="{self.encode(node.astext()).strip()}"'
+def get_tooltip(self: HTMLTranslator, node: Element) -> str:
+    if self.builder.config.imgmath_add_tooltips:
+        return ' alt="%s"' % self.encode(node.astext()).strip()
     return ''
 
 
-def html_visit_math(self: HTML5Translator, node: nodes.math) -> None:
-    config = self.builder.config
+def html_visit_math(self: HTMLTranslator, node: nodes.math) -> None:
     try:
-        rendered_path, depth = render_math(
-            self, '$' + node.astext() + '$', config=config
-        )
+        fname, depth = render_math(self, '$' + node.astext() + '$')
     except MathExtError as exc:
         msg = str(exc)
-        sm = nodes.system_message(
-            msg, type='WARNING', level=2, backrefs=[], source=node.astext()
-        )
+        sm = nodes.system_message(msg, type='WARNING', level=2,
+                                  backrefs=[], source=node.astext())
         sm.walkabout(self)
         logger.warning(__('display latex %r: %s'), node.astext(), msg)
         raise nodes.SkipNode from exc
-
-    if rendered_path is None:
+    if fname is None:
         # something failed -- use text-only as a bad substitute
-        self.body.append(
-            f'<span class="math">{self.encode(node.astext()).strip()}</span>'
-        )
+        self.body.append('<span class="math">%s</span>' %
+                         self.encode(node.astext()).strip())
     else:
-        if config.imgmath_embed:
-            image_format = config.imgmath_image_format.lower()
-            img_src = render_maths_to_base64(image_format, rendered_path)
-        else:
-            bname = os.path.basename(rendered_path)
-            relative_path = Path(self.builder.imgpath, 'math', bname)
-            img_src = relative_path.as_posix()
-        align = f' style="vertical-align: {-depth:d}px"' if depth is not None else ''
-        tooltip = get_tooltip(self, node, config=config)
-        self.body.append(f'<img class="math" src="{img_src}"{tooltip}{align}/>')
+        c = ('<img class="math" src="%s"' % fname) + get_tooltip(self, node)
+        if depth is not None:
+            c += ' style="vertical-align: %dpx"' % (-depth)
+        self.body.append(c + '/>')
     raise nodes.SkipNode
 
 
-def html_visit_displaymath(self: HTML5Translator, node: nodes.math_block) -> None:
-    config = self.builder.config
-    if node.get('no-wrap', node.get('nowrap', False)):
+def html_visit_displaymath(self: HTMLTranslator, node: nodes.math_block) -> None:
+    if node['nowrap']:
         latex = node.astext()
     else:
         latex = wrap_displaymath(node.astext(), None, False)
     try:
-        rendered_path, _depth = render_math(self, latex, config=config)
+        fname, depth = render_math(self, latex)
     except MathExtError as exc:
         msg = str(exc)
-        sm = nodes.system_message(
-            msg, type='WARNING', level=2, backrefs=[], source=node.astext()
-        )
+        sm = nodes.system_message(msg, type='WARNING', level=2,
+                                  backrefs=[], source=node.astext())
         sm.walkabout(self)
         logger.warning(__('inline latex %r: %s'), node.astext(), msg)
         raise nodes.SkipNode from exc
@@ -370,57 +358,44 @@ def html_visit_displaymath(self: HTML5Translator, node: nodes.math_block) -> Non
     if node['number']:
         number = get_node_equation_number(self, node)
         self.body.append('<span class="eqno">(%s)' % number)
-        self.add_permalink_ref(node, _('Link to this equation'))
+        self.add_permalink_ref(node, _('Permalink to this equation'))
         self.body.append('</span>')
-
-    if rendered_path is None:
+    if fname is None:
         # something failed -- use text-only as a bad substitute
-        self.body.append(
-            f'<span class="math">{self.encode(node.astext()).strip()}</span></p>\n</div>'
-        )
+        self.body.append('<span class="math">%s</span></p>\n</div>' %
+                         self.encode(node.astext()).strip())
     else:
-        if config.imgmath_embed:
-            image_format = config.imgmath_image_format.lower()
-            img_src = render_maths_to_base64(image_format, rendered_path)
-        else:
-            bname = os.path.basename(rendered_path)
-            relative_path = Path(self.builder.imgpath, 'math', bname)
-            img_src = relative_path.as_posix()
-        tooltip = get_tooltip(self, node, config=config)
-        self.body.append(f'<img src="{img_src}"{tooltip}/></p>\n</div>')
+        self.body.append(('<img src="%s"' % fname) + get_tooltip(self, node) +
+                         '/></p>\n</div>')
     raise nodes.SkipNode
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
-    app.add_html_math_renderer(
-        'imgmath',
-        inline_renderers=(html_visit_math, None),
-        block_renderers=(html_visit_displaymath, None),
-    )
+deprecated_alias('sphinx.ext.imgmath',
+                 {
+                     'DOC_BODY': DOC_BODY,
+                     'DOC_BODY_PREVIEW': DOC_BODY_PREVIEW,
+                     'DOC_HEAD': DOC_HEAD,
+                 },
+                 RemovedInSphinx40Warning)
 
-    app.add_config_value('imgmath_image_format', 'png', 'html', types=frozenset({str}))
-    app.add_config_value('imgmath_dvipng', 'dvipng', 'html', types=frozenset({str}))
-    app.add_config_value('imgmath_dvisvgm', 'dvisvgm', 'html', types=frozenset({str}))
-    app.add_config_value('imgmath_latex', 'latex', 'html', types=frozenset({str}))
-    app.add_config_value('imgmath_use_preview', False, 'html', types=frozenset({bool}))
-    app.add_config_value(
-        'imgmath_dvipng_args',
-        ['-gamma', '1.5', '-D', '110', '-bg', 'Transparent'],
-        'html',
-        types=frozenset({list}),
-    )
-    app.add_config_value(
-        'imgmath_dvisvgm_args', ['--no-fonts'], 'html', types=frozenset({list, tuple})
-    )
-    app.add_config_value(
-        'imgmath_latex_args', [], 'html', types=frozenset({list, tuple})
-    )
-    app.add_config_value('imgmath_latex_preamble', '', 'html', types=frozenset({str}))
-    app.add_config_value('imgmath_add_tooltips', True, 'html', types=frozenset({bool}))
-    app.add_config_value('imgmath_font_size', 12, 'html', types=frozenset({int}))
-    app.add_config_value('imgmath_embed', False, 'html', types=frozenset({bool}))
-    app.connect('build-finished', clean_up_files)
-    return {
-        'version': sphinx.__display_version__,
-        'parallel_read_safe': True,
-    }
+
+def setup(app: Sphinx) -> Dict[str, Any]:
+    app.add_html_math_renderer('imgmath',
+                               (html_visit_math, None),
+                               (html_visit_displaymath, None))
+
+    app.add_config_value('imgmath_image_format', 'png', 'html')
+    app.add_config_value('imgmath_dvipng', 'dvipng', 'html')
+    app.add_config_value('imgmath_dvisvgm', 'dvisvgm', 'html')
+    app.add_config_value('imgmath_latex', 'latex', 'html')
+    app.add_config_value('imgmath_use_preview', False, 'html')
+    app.add_config_value('imgmath_dvipng_args',
+                         ['-gamma', '1.5', '-D', '110', '-bg', 'Transparent'],
+                         'html')
+    app.add_config_value('imgmath_dvisvgm_args', ['--no-fonts'], 'html')
+    app.add_config_value('imgmath_latex_args', [], 'html')
+    app.add_config_value('imgmath_latex_preamble', '', 'html')
+    app.add_config_value('imgmath_add_tooltips', True, 'html')
+    app.add_config_value('imgmath_font_size', 12, 'html')
+    app.connect('build-finished', cleanup_tempdir)
+    return {'version': sphinx.__display_version__, 'parallel_read_safe': True}

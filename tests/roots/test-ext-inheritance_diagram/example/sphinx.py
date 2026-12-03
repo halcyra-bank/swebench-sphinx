@@ -1,5 +1,5 @@
 # example.sphinx
 
 
-class DummyClass:
+class DummyClass(object):
     pass
