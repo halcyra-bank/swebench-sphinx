@@ -21,7 +21,7 @@ def record_typehints(app: Sphinx, objtype: str, name: str, obj: Any,
         mode = 'fully-qualified'
 
     try:
-        if callable(obj):
+        if callable(obj) and objtype != 'class':
             annotations = app.env.temp_data.setdefault('annotations', {})
             annotation = annotations.setdefault(name, OrderedDict())
             sig = inspect.signature(obj, type_aliases=app.config.autodoc_type_aliases)
