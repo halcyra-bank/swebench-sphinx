@@ -1,10 +1,3 @@
-import sys
-
-TYPE_CHECKING = False
-if sys.version_info[:2] < (3, 14) or TYPE_CHECKING:
-    TypeCheckingOnlyName = int
-
-
 class Foo:
     """docstring"""
 
@@ -14,7 +7,7 @@ class Foo:
 
     @classmethod
     @property
-    def prop2(cls) -> int:
+    def prop2(self) -> int:
         """docstring"""
 
     @property
@@ -24,10 +17,6 @@ class Foo:
 
     @classmethod
     @property
-    def prop2_with_type_comment(cls):
+    def prop2_with_type_comment(self):
         # type: () -> int
-        """docstring"""
-
-    @property
-    def prop3_with_undefined_anotation(self) -> TypeCheckingOnlyName:
         """docstring"""

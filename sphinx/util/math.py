@@ -2,27 +2,22 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from docutils import nodes
 
-if TYPE_CHECKING:
-    from docutils import nodes
-
-    from sphinx.writers.html5 import HTML5Translator
+from sphinx.builders.html import HTML5Translator
 
 
 def get_node_equation_number(writer: HTML5Translator, node: nodes.math_block) -> str:
     if writer.builder.config.math_numfig and writer.builder.config.numfig:
         figtype = 'displaymath'
         if writer.builder.name == 'singlehtml':
-            key = f'{writer.docnames[-1]}/{figtype}'
+            key = f"{writer.docnames[-1]}/{figtype}"
         else:
             key = figtype
 
         id = node['ids'][0]
         number = writer.builder.fignumbers.get(key, {}).get(id, ())
-        eqno = '.'.join(map(str, number))
-        eqno = writer.builder.config.math_numsep.join(eqno.rsplit('.', 1))
-        return eqno
+        return '.'.join(map(str, number))
     else:
         return node['number']
 
@@ -56,7 +51,8 @@ def wrap_displaymath(text: str, label: str | None, numbering: bool) -> str:
         else:
             begin = r'\begin{align*}%s\!\begin{aligned}' % labeldef
             end = r'\end{aligned}\end{align*}'
-        equations.extend('%s\\\\\n' % part.strip() for part in parts)
+        for part in parts:
+            equations.append('%s\\\\\n' % part.strip())
 
     concatenated_equations = ''.join(equations)
     return f'{begin}\n{concatenated_equations}{end}'

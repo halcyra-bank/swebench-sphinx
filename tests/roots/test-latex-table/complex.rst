@@ -20,8 +20,8 @@ grid table
 | cell5-1                     |
 +---------+---------+---------+
 
-grid table with tabularcolumns
-------------------------------
+grid table with tabularcolumns having no vline
+----------------------------------------------
 
 .. tabularcolumns:: TTT
 

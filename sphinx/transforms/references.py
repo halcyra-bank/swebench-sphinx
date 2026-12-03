@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-import docutils
 from docutils.transforms.references import DanglingReferences
 
 from sphinx.transforms import SphinxTransform
 
 if TYPE_CHECKING:
-    from typing import Any
-
     from sphinx.application import Sphinx
-    from sphinx.util.typing import ExtensionMetadata
 
 
 class SphinxDanglingReferences(DanglingReferences):
@@ -33,20 +29,15 @@ class SphinxDanglingReferences(DanglingReferences):
 
 class SphinxDomains(SphinxTransform):
     """Collect objects to Sphinx domains for cross references."""
-
     default_priority = 850
 
     def apply(self, **kwargs: Any) -> None:
-        self.env.domains._process_doc(
-            self.env, self.env.current_document.docname, self.document
-        )
+        for domain in self.env.domains.values():
+            domain.process_doc(self.env, self.env.docname, self.document)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
-    # Docutils 1.0 splits reference matching and reporting into separate
-    # transforms, which are already provided by the standalone reader.
-    if docutils.__version_info__[:2] < (1, 0):
-        app.add_transform(SphinxDanglingReferences)
+def setup(app: Sphinx) -> dict[str, Any]:
+    app.add_transform(SphinxDanglingReferences)
     app.add_transform(SphinxDomains)
 
     return {

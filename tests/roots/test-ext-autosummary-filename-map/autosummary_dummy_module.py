@@ -5,7 +5,7 @@ from typing import Union
 
 
 class Foo:
-    class Bar:  # ruff: ignore[undocumented-public-nested-class]
+    class Bar:
         pass
 
     def __init__(self):

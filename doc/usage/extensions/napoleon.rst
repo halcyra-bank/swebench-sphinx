@@ -8,15 +8,12 @@
 
 .. versionadded:: 1.3
 
-.. role:: code-py(code)
-   :language: Python
-
 Overview
 --------
 
-Are you tired of writing docstrings that look like this:
+.. highlight:: text
 
-.. code-block:: rst
+Are you tired of writing docstrings that look like this::
 
     :param path: The path of the file to wrap
     :type path: str
@@ -30,9 +27,7 @@ Are you tired of writing docstrings that look like this:
 
 `reStructuredText`_ is great, but it creates visually dense, hard to read
 :pep:`docstrings <287>`. Compare the jumble above to the same thing rewritten
-according to the `Google Python Style Guide`_:
-
-.. code-block:: text
+according to the `Google Python Style Guide`_::
 
     Args:
         path (str): The path of the file to wrap
@@ -68,18 +63,14 @@ Getting Started
 ~~~~~~~~~~~~~~~
 
 1. After :doc:`setting up Sphinx </usage/quickstart>` to build your docs,
-   enable napoleon in the Sphinx ``conf.py`` file:
-
-   .. code-block:: python
+   enable napoleon in the Sphinx `conf.py` file::
 
        # conf.py
 
        # Add napoleon to the extensions list
        extensions = ['sphinx.ext.napoleon']
 
-2. Use ``sphinx-apidoc`` to build your API documentation:
-
-   .. code-block:: console
+2. Use `sphinx-apidoc` to build your API documentation::
 
        $ sphinx-apidoc -f -o docs/source projectdir
 
@@ -212,9 +203,7 @@ type checkers and IDEs can take advantage of them for static code
 analysis. :pep:`484` was then extended by :pep:`526` which introduced
 a similar way to annotate variables (and attributes).
 
-Google style with type annotations:
-
-.. code-block:: python
+Google style with Python 3 type annotations::
 
     def func(arg1: int, arg2: str) -> bool:
         """Summary line.
@@ -244,9 +233,7 @@ Google style with type annotations:
         attr1: int
         attr2: str
 
-Google style with types in docstrings:
-
-.. code-block:: python
+Google style with types in docstrings::
 
     def func(arg1, arg2):
         """Summary line.
@@ -273,15 +260,19 @@ Google style with types in docstrings:
             attr2 (str): Description of attr2
         """
 
+.. Note::
+   `Python 2/3 compatible annotations`_ aren't currently
+   supported by Sphinx and won't show up in the docs.
+
+.. _Python 2/3 compatible annotations: https://peps.python.org/pep-0484/#suggested-syntax-for-python-2-7-and-straddling-code
+
 
 Configuration
 -------------
 
 Listed below are all the settings used by napoleon and their default
-values. These settings can be changed in the Sphinx ``conf.py`` file. Make
-sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
-
-.. code-block:: python
+values. These settings can be changed in the Sphinx `conf.py` file. Make
+sure that "sphinx.ext.napoleon" is enabled in `conf.py`::
 
     # conf.py
 
@@ -310,31 +301,23 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
    https://numpydoc.readthedocs.io/en/latest/format.html#docstring-standard
 
 .. confval:: napoleon_google_docstring
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to parse `Google style`_ docstrings. False to disable support
-   for Google style docstrings.
+   for Google style docstrings. *Defaults to True.*
 
 .. confval:: napoleon_numpy_docstring
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to parse `NumPy style`_ docstrings. False to disable support
-   for NumPy style docstrings.
+   for NumPy style docstrings. *Defaults to True.*
 
 .. confval:: napoleon_include_init_with_doc
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to list ``__init___`` docstrings separately from the class
    docstring. False to fall back to Sphinx's default behavior, which
    considers the ``__init___`` docstring as part of the class
-   documentation.
+   documentation. *Defaults to False.*
 
-   **If True**:
-
-   .. code-block:: python
+   **If True**::
 
        def __init__(self):
            """
@@ -345,15 +328,12 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
            # This will NOT be included in the docs
 
 .. confval:: napoleon_include_private_with_doc
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to include private members (like ``_membername``) with docstrings
    in the documentation. False to fall back to Sphinx's default behavior.
+   *Defaults to False.*
 
-   **If True**:
-
-   .. code-block:: python
+   **If True**::
 
        def _included(self):
            """
@@ -366,16 +346,12 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
            pass
 
 .. confval:: napoleon_include_special_with_doc
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to include special members (like ``__membername__``) with
    docstrings in the documentation. False to fall back to Sphinx's
-   default behavior.
+   default behavior. *Defaults to True.*
 
-   **If True**:
-
-   .. code-block:: python
+   **If True**::
 
        def __str__(self):
            """
@@ -388,44 +364,34 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
            return unicode(self.__class__.__name__)
 
 .. confval:: napoleon_use_admonition_for_examples
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to use the ``.. admonition::`` directive for the **Example** and
    **Examples** sections. False to use the ``.. rubric::`` directive
    instead. One may look better than the other depending on what HTML
-   theme is used.
+   theme is used. *Defaults to False.*
 
-   This `NumPy style`_ snippet will be converted as follows:
-
-   .. code-block:: text
+   This `NumPy style`_ snippet will be converted as follows::
 
        Example
        -------
        This is just a quick example
 
-   **If True**:
-
-   .. code-block:: rst
+   **If True**::
 
        .. admonition:: Example
 
           This is just a quick example
 
-   **If False**:
-
-   .. code-block:: rst
+   **If False**::
 
        .. rubric:: Example
 
        This is just a quick example
 
 .. confval:: napoleon_use_admonition_for_notes
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to use the ``.. admonition::`` directive for **Notes** sections.
-   False to use the ``.. rubric::`` directive instead.
+   False to use the ``.. rubric::`` directive instead. *Defaults to False.*
 
    .. note:: The singular **Note** section will always be converted to a
       ``.. note::`` directive.
@@ -435,42 +401,33 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
       :confval:`napoleon_use_admonition_for_examples`
 
 .. confval:: napoleon_use_admonition_for_references
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to use the ``.. admonition::`` directive for **References**
    sections. False to use the ``.. rubric::`` directive instead.
+   *Defaults to False.*
 
    .. seealso::
 
       :confval:`napoleon_use_admonition_for_examples`
 
 .. confval:: napoleon_use_ivar
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to use the ``:ivar:`` role for instance variables. False to use
-   the ``.. attribute::`` directive instead.
+   the ``.. attribute::`` directive instead. *Defaults to False.*
 
-   This `NumPy style`_ snippet will be converted as follows:
-
-   .. code-block:: text
+   This `NumPy style`_ snippet will be converted as follows::
 
        Attributes
        ----------
        attr1 : int
            Description of `attr1`
 
-   **If True**:
-
-   .. code-block:: rst
+   **If True**::
 
        :ivar attr1: Description of `attr1`
        :vartype attr1: int
 
-   **If False**:
-
-   .. code-block:: rst
+   **If False**::
 
        .. attribute:: attr1
 
@@ -479,15 +436,12 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
           :type: int
 
 .. confval:: napoleon_use_param
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to use a ``:param:`` role for each function parameter. False to
    use a single ``:parameters:`` role for all the parameters.
+   *Defaults to True.*
 
-   This `NumPy style`_ snippet will be converted as follows:
-
-   .. code-block:: text
+   This `NumPy style`_ snippet will be converted as follows::
 
        Parameters
        ----------
@@ -496,18 +450,14 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
        arg2 : int, optional
            Description of `arg2`, defaults to 0
 
-   **If True**:
-
-   .. code-block:: rst
+   **If True**::
 
        :param arg1: Description of `arg1`
        :type arg1: str
        :param arg2: Description of `arg2`, defaults to 0
        :type arg2: :class:`int`, *optional*
 
-   **If False**:
-
-   .. code-block:: rst
+   **If False**::
 
        :parameters: * **arg1** (*str*) --
                       Description of `arg1`
@@ -515,12 +465,11 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
                       Description of `arg2`, defaults to 0
 
 .. confval:: napoleon_use_keyword
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to use a ``:keyword:`` role for each function keyword argument.
    False to use a single ``:keyword arguments:`` role for all the
    keywords.
+   *Defaults to True.*
 
    This behaves similarly to :confval:`napoleon_use_param`. Note unlike docutils,
    ``:keyword:`` and ``:param:`` will not be treated the same way - there will
@@ -532,39 +481,30 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
       :confval:`napoleon_use_param`
 
 .. confval:: napoleon_use_rtype
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to use the ``:rtype:`` role for the return type. False to output
-   the return type inline with the description.
+   the return type inline with the description. *Defaults to True.*
 
-   This `NumPy style`_ snippet will be converted as follows:
-
-   .. code-block:: text
+   This `NumPy style`_ snippet will be converted as follows::
 
        Returns
        -------
        bool
            True if successful, False otherwise
 
-   **If True**:
-
-   .. code-block:: rst
+   **If True**::
 
        :returns: True if successful, False otherwise
        :rtype: bool
 
-   **If False**:
-
-   .. code-block:: rst
+   **If False**::
 
        :returns: *bool* -- True if successful, False otherwise
 
 .. confval:: napoleon_preprocess_types
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    True to convert the type definitions in the docstrings as references.
+   Defaults to *False*.
 
    .. versionadded:: 3.2.1
    .. versionchanged:: 3.5
@@ -572,24 +512,18 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
       Do preprocess the Google style docstrings also.
 
 .. confval:: napoleon_type_aliases
-   :type: :code-py:`dict[str, str] | None`
-   :default: :code-py:`None`
 
    A mapping to translate type names to other names or references. Works
-   only when ``napoleon_use_param = True``.
+   only when ``napoleon_use_param = True``. *Defaults to None.*
 
-   With:
-
-   .. code-block:: python
+   With::
 
        napoleon_type_aliases = {
            "CustomType": "mypackage.CustomType",
            "dict-like": ":term:`dict-like <mapping>`",
        }
 
-   This `NumPy style`_ snippet:
-
-   .. code-block:: text
+   This `NumPy style`_ snippet::
 
        Parameters
        ----------
@@ -598,34 +532,16 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
        arg2 : dict-like
            Description of `arg2`
 
-   becomes:
-
-   .. code-block:: rst
+   becomes::
 
        :param arg1: Description of `arg1`
        :type arg1: mypackage.CustomType
        :param arg2: Description of `arg2`
        :type arg2: :term:`dict-like <mapping>`
 
-   Import aliases used in type definitions can be translated to names present
-   in intersphinx inventories. For example, to translate ``np.ndarray`` to
-   ``numpy.ndarray``:
-
-   .. code-block:: python
-
-       napoleon_preprocess_types = True
-       napoleon_type_aliases = {
-           "np.ndarray": "numpy.ndarray",
-       }
-
-   Napoleon cannot infer module imports from type names written in docstrings,
-   so aliases must be configured explicitly.
-
    .. versionadded:: 3.2
 
 .. confval:: napoleon_attr_annotations
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    True to allow using :pep:`526` attributes annotations in classes.
    If an attribute is documented in the docstring without a type and
@@ -634,10 +550,9 @@ sure that "sphinx.ext.napoleon" is enabled in ``conf.py``:
    .. versionadded:: 3.4
 
 .. confval:: napoleon_custom_sections
-   :type: :code-py:`Sequence[str | tuple[str, str]] | None`
-   :default: :code-py:`None`
 
    Add a list of custom sections to include, expanding the list of parsed sections.
+   *Defaults to None.*
 
    The entries can either be strings or tuples, depending on the intention:
 

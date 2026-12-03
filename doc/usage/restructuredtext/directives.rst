@@ -9,7 +9,7 @@ of explicit markup. While Docutils provides a number of directives, Sphinx
 provides many more and uses directives as one of the primary extension
 mechanisms.
 
-See :doc:`/usage/domains/index` for roles added by domains.
+See :doc:`/usage/restructuredtext/domains` for roles added by domains.
 
 .. seealso::
 
@@ -24,11 +24,10 @@ Table of contents
 
 .. index:: pair: table of; contents
 
-Since reStructuredText does not have facilities to interconnect several documents,
-or split documents into multiple output files,
-Sphinx uses a custom directive to add relations between
-the single files the documentation is made of, as well as tables of contents.
-The ``toctree`` directive is the central element.
+Since reST does not have facilities to interconnect several documents, or split
+documents into multiple output files, Sphinx uses a custom directive to add
+relations between the single files the documentation is made of, as well as
+tables of contents.  The ``toctree`` directive is the central element.
 
 .. note::
 
@@ -38,7 +37,7 @@ The ``toctree`` directive is the central element.
 .. note::
 
    To create table of contents for current document (.rst file), use the
-   standard reStructuredText :dudir:`contents directive <table-of-contents>`.
+   standard reST :dudir:`contents directive <table-of-contents>`.
 
 .. rst:directive:: toctree
 
@@ -50,8 +49,8 @@ The ``toctree`` directive is the central element.
    indicate the depth of the tree; by default, all levels are included. [#]_
 
    The representation of "TOC tree" is changed in each output format.  The
-   builders that output multiple files (e.g. HTML) treat it as a collection of
-   hyperlinks.  On the other hand, the builders that output a single file (e.g.
+   builders that output multiple files (ex. HTML) treat it as a collection of
+   hyperlinks.  On the other hand, the builders that output a single file (ex.
    LaTeX, man page, etc.) replace it with the content of the documents on the
    TOC tree.
 
@@ -80,7 +79,7 @@ The ``toctree`` directive is the central element.
 
    Document titles in the :rst:dir:`toctree` will be automatically read from the
    title of the referenced document. If that isn't what you want, you can
-   specify an explicit title and target using a similar syntax to reStructuredText
+   specify an explicit title and target using a similar syntax to reST
    hyperlinks (and Sphinx's :ref:`cross-referencing syntax <xref-syntax>`). This
    looks like::
 
@@ -96,9 +95,97 @@ The ``toctree`` directive is the central element.
    You can also add external links, by giving an HTTP URL instead of a document
    name.
 
+   **Section numbering**
+
+   If you want to have section numbers even in HTML output, give the
+   **toplevel** toctree a ``numbered`` option.  For example::
+
+      .. toctree::
+         :numbered:
+
+         foo
+         bar
+
+   Numbering then starts at the heading of ``foo``.  Sub-toctrees are
+   automatically numbered (don't give the ``numbered`` flag to those).
+
+   Numbering up to a specific depth is also possible, by giving the depth as a
+   numeric argument to ``numbered``.
+
+   **Additional options**
+
+   You can use the ``caption`` option to provide a toctree caption and you can
+   use the ``name`` option to provide an implicit target name that can be
+   referenced by using :rst:role:`ref`::
+
+      .. toctree::
+         :caption: Table of Contents
+         :name: mastertoc
+
+         foo
+
+   If you want only the titles of documents in the tree to show up, not other
+   headings of the same level, you can use the ``titlesonly`` option::
+
+      .. toctree::
+         :titlesonly:
+
+         foo
+         bar
+
+   You can use "globbing" in toctree directives, by giving the ``glob`` flag
+   option.  All entries are then matched against the list of available
+   documents, and matches are inserted into the list alphabetically.  Example::
+
+      .. toctree::
+         :glob:
+
+         intro*
+         recipe/*
+         *
+
+   This includes first all documents whose names start with ``intro``, then all
+   documents in the ``recipe`` folder, then all remaining documents (except the
+   one containing the directive, of course.) [#]_
+
    The special entry name ``self`` stands for the document containing the
    toctree directive.  This is useful if you want to generate a "sitemap" from
    the toctree.
+
+   You can use the ``reversed`` flag option to reverse the order of the entries
+   in the list. This can be useful when using the ``glob`` flag option to
+   reverse the ordering of the files.  Example::
+
+      .. toctree::
+         :glob:
+         :reversed:
+
+         recipe/*
+
+   You can also give a "hidden" option to the directive, like this::
+
+      .. toctree::
+         :hidden:
+
+         doc_1
+         doc_2
+
+   This will still notify Sphinx of the document hierarchy, but not insert links
+   into the document at the location of the directive -- this makes sense if you
+   intend to insert these links yourself, in a different style, or in the HTML
+   sidebar.
+
+   In cases where you want to have only one top-level toctree and hide all other
+   lower level toctrees you can add the "includehidden" option to the top-level
+   toctree entry::
+
+      .. toctree::
+         :includehidden:
+
+         doc_1
+         doc_2
+
+   All other toctree entries can then be eliminated by the "hidden" option.
 
    In the end, all documents in the :term:`source directory` (or subdirectories)
    must occur in some ``toctree`` directive; Sphinx will emit a warning if it
@@ -112,555 +199,162 @@ The ``toctree`` directive is the central element.
 
    The "root document" (selected by :confval:`root_doc`) is the "root" of the TOC
    tree hierarchy.  It can be used as the documentation's main page, or as a
-   "full table of contents" if you don't give a ``:maxdepth:`` option.
+   "full table of contents" if you don't give a ``maxdepth`` option.
+
+   .. versionchanged:: 0.3
+      Added "globbing" option.
 
    .. versionchanged:: 0.6
-      Added support for external links and "self" references.
+      Added "numbered" and "hidden" options as well as external links and
+      support for "self" references.
 
-   .. rubric:: Options
+   .. versionchanged:: 1.0
+      Added "titlesonly" option.
 
-   .. rst:directive:option:: class: class names
-      :type: a list of class names, separated by spaces
+   .. versionchanged:: 1.1
+      Added numeric argument to "numbered".
 
-      Assign `class attributes`_.
-      This is a :dudir:`common option <common-options>`.
-      For example::
+   .. versionchanged:: 1.2
+      Added "includehidden" option.
 
-          .. toctree::
-             :class: custom-toc
-
-      .. _class attributes: https://docutils.sourceforge.io/docs/ref/doctree.html#classes
-
-      .. versionadded:: 7.4
-
-   .. rst:directive:option:: name: label
-      :type: text
-
-      An implicit target name that can be referenced using :rst:role:`ref`.
-      This is a :dudir:`common option <common-options>`.
-      For example::
-
-          .. toctree::
-             :name: mastertoc
-
-             foo
-
-      .. versionadded:: 1.3
-
-   .. rst:directive:option:: caption
-      :type: text
-
-      Add a caption to the toctree.
-      For example::
-
-          .. toctree::
-             :caption: Table of Contents
-
-              foo
-
-      .. versionadded:: 1.3
-
-   .. rst:directive:option:: numbered
-                             numbered: depth
-
-      If you want to have section numbers even in HTML output,
-      add the ``:numbered:`` option to the *top-level* toctree.
-      For example::
-
-         .. toctree::
-            :numbered:
-
-            foo
-            bar
-
-      Section numbering then starts at the heading of ``foo``.
-      Sub-toctrees are automatically numbered
-      (don't give the ``numbered`` flag to those).
-
-      Numbering up to a specific depth is also possible,
-      by giving the depth as a numeric argument to ``numbered``.
-
-      .. versionadded:: 0.6
-
-      .. versionchanged:: 1.1
-         Added the numeric *depth* argument.
-
-   .. rst:directive:option:: titlesonly
-
-      Only list document titles, not other headings of the same level.
-      For example::
-
-          .. toctree::
-             :titlesonly:
-
-             foo
-             bar
-
-      .. versionadded:: 1.0
-
-   .. rst:directive:option:: glob
-
-      Parse glob wildcards in toctree entries.
-      All entries are matched against the list of available documents,
-      and matches are inserted into the list alphabetically.
-      For example::
-
-          .. toctree::
-             :glob:
-
-             intro*
-             recipe/*
-             *
-
-      This includes first all documents whose names start with ``intro``,
-      then all documents in the ``recipe`` folder, then all remaining documents
-      (except the one containing the directive, of course.) [#]_
-
-      .. versionadded:: 0.3
-
-   .. rst:directive:option:: reversed
-
-      Reverse the order of the entries in the list.
-      This is particularly useful when using the ``:glob:`` option.
-
-      .. versionadded:: 1.5
-
-   .. rst:directive:option:: hidden
-
-      A hidden toctree only defines the document hierarchy.
-      It will not insert links into the document at the location of the directive.
-
-      This makes sense if you have other means of navigation,
-      e.g. through manual links, HTML sidebar navigation,
-      or if you use the ``:includehidden:`` option on the top-level toctree.
-
-      .. versionadded:: 0.6
-
-   .. rst:directive:option:: includehidden
-
-      If you want one global table of contents showing the complete document structure,
-      you can add the ``:includehidden:`` option to the *top-level* toctree directive.
-      All other toctrees on child pages can then be made invisible
-      with the ``:hidden:`` option.
-      The top-level toctree with ``:includehidden:`` will then include their entries.
-
-      .. versionadded:: 1.2
-
+   .. versionchanged:: 1.3
+      Added "caption" and "name" option.
 
 Special names
 ^^^^^^^^^^^^^
-
-.. index:: pair: genindex; toctree
-           pair: modindex; toctree
-           pair: search; toctree
 
 Sphinx reserves some document names for its own use; you should not try to
 create documents with these names -- it will cause problems.
 
 The special document names (and pages generated for them) are:
 
-* ``genindex``
+* ``genindex``, ``modindex``, ``search``
 
-  This is used for the general index,
-  which is populated with entries from :rst:dir:`index` directives
-  and all index-generating :ref:`object descriptions <basic-domain-markup>`.
-  For example, see Sphinx's :ref:`genindex`.
+  These are used for the general index, the Python module index, and the search
+  page, respectively.
 
-* ``modindex``
+  The general index is populated with entries from modules, all
+  index-generating :ref:`object descriptions <basic-domain-markup>`, and from
+  :rst:dir:`index` directives.
 
-  This is used for the Python module index,
-  which contains one entry per :rst:dir:`py:module` directive.
-  For example, see Sphinx's :ref:`py-modindex`.
+  The Python module index contains one entry per :rst:dir:`py:module`
+  directive.
 
-* ``search``
+  The search page contains a form that uses the generated JSON search index and
+  JavaScript to full-text search the generated documents for search words; it
+  should work on every major browser that supports modern JavaScript.
 
-  This is used for the search page,
-  which contains a form that uses the generated JSON search index and JavaScript
-  to full-text search the generated documents for search words;
-  it works on every major browser.
-  For example, see Sphinx's :ref:`search`.
+* every name beginning with ``_``
 
-* Every name beginning with ``_``
-
-  Though few such names are currently used by Sphinx,
-  you should not create documents or document-containing directories with such names.
-  (Using ``_`` as a prefix for a custom template directory is fine.)
+  Though few such names are currently used by Sphinx, you should not
+  create documents or document-containing directories with such names.  (Using
+  ``_`` as a prefix for a custom template directory is fine.)
 
 .. warning::
 
-   Be careful with unusual characters in filenames.
-   Some formats may interpret these characters in unexpected ways:
+   Be careful with unusual characters in filenames.  Some formats may interpret
+   these characters in unexpected ways:
 
-   * Do not use the colon ``:`` for HTML based formats.
-     Links to other parts may not work.
-   * Do not use the plus ``+`` for the ePub format.
-     Some resources may not be found.
+   * Do not use the colon ``:`` for HTML based formats.  Links to other parts
+     may not work.
+
+   * Do not use the plus ``+`` for the ePub format.  Some resources may not be
+     found.
 
 
 Paragraph-level markup
 ----------------------
 
+.. index:: note, warning
+           pair: changes; in version
+
 These directives create short paragraphs and can be used inside information
 units as well as normal text.
 
-
-Admonitions, messages, and warnings
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. index:: admonition, admonitions
-           pair: attention; admonition
-           pair: caution; admonition
-           pair: danger; admonition
-           pair: error; admonition
-           pair: hint; admonition
-           pair: important; admonition
-           pair: note; admonition
-           pair: tip; admonition
-           pair: warning; admonition
-
-The admonition directives create 'admonition' elements,
-a standardised system of communicating different types of information,
-from a helpful :rst:dir:`tip` to matters of paramount :rst:dir:`danger`.
-These directives can be used anywhere an ordinary body element can,
-and can contain arbitrary body elements.
-There are nine specific named admonitions
-and the generic :rst:dir:`admonition` directive.
-
-.. rst:directive:: .. attention::
-
-   Information that requires the reader's attention.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. attention::
-
-      Please may I have your attention.
-
-.. rst:directive:: .. caution::
-
-   Information with regard to which the reader should exercise care.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. caution::
-
-      Exercise due caution.
-
-.. rst:directive:: .. danger::
-
-   Information which may lead to near and present danger if not heeded.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. danger::
-
-      Let none think to fly the danger for soon or late love is his own avenger.
-
-.. rst:directive:: .. error::
-
-   Information relating to failure modes of some description.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. error::
-
-      ERROR 418: I'm a teapot.
-
-.. rst:directive:: .. hint::
-
-   Information that is helpful to the reader.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. hint::
-
-      Look under the flowerpot.
-
-.. rst:directive:: .. important::
-
-   Information that is of paramount importance
-   and which the reader must not ignore.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. important::
-
-      This is a statement of paramount importance.
-
 .. rst:directive:: .. note::
 
-   An especially important bit of information that the reader should know.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
+   An especially important bit of information about an API that a user should be
+   aware of when using whatever bit of API the note pertains to.  The content of
+   the directive should be written in complete sentences and include all
+   appropriate punctuation.
 
-   Example:
+   Example::
 
-   .. note::
+      .. note::
 
-      This function is not suitable for sending tins of spam.
-
-.. rst:directive:: .. tip::
-
-   Some useful tidbit of information for the reader.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
-
-   Example:
-
-   .. tip::
-
-      Remember your sun cream!
+         This function is not suitable for sending spam e-mails.
 
 .. rst:directive:: .. warning::
 
-   An important bit of information that the reader should be very aware of.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
+   An important bit of information about an API that a user should be very aware
+   of when using whatever bit of API the warning pertains to.  The content of
+   the directive should be written in complete sentences and include all
+   appropriate punctuation. This differs from :rst:dir:`note` in that it is
+   recommended over :rst:dir:`note` for information regarding security.
 
-   Example:
+.. rst:directive:: .. versionadded:: version
 
-   .. warning::
+   This directive documents the version of the project which added the described
+   feature to the library or C API. When this applies to an entire module, it
+   should be placed at the top of the module section before any prose.
 
-      Beware of the dog.
+   The first argument must be given and is the version in question; you can add
+   a second argument consisting of a *brief* explanation of the change.
 
-.. rst:directive:: .. admonition:: title
+   Example::
 
-   A generic admonition, with an optional title.
-   The content of the directive should be written in complete sentences
-   and include all appropriate punctuation.
+      .. versionadded:: 2.5
+         The *spam* parameter.
 
-   Example:
+   Note that there must be no blank line between the directive head and the
+   explanation; this is to make these blocks visually continuous in the markup.
 
-   .. admonition:: This is a title
+.. rst:directive:: .. versionchanged:: version
 
-      This is the content of the admonition.
+   Similar to :rst:dir:`versionadded`, but describes when and what changed in
+   the named feature in some way (new parameters, changed side effects, etc.).
 
+.. rst:directive:: .. deprecated:: version
+
+   Similar to :rst:dir:`versionchanged`, but describes when the feature was
+   deprecated.  An explanation can also be given, for example to inform the
+   reader what should be used instead.  Example::
+
+      .. deprecated:: 3.1
+         Use :func:`spam` instead.
 
 .. rst:directive:: seealso
 
    Many sections include a list of references to module documentation or
-   external documents.
-   These lists are created using the :rst:dir:`seealso` directive.
+   external documents.  These lists are created using the :rst:dir:`seealso`
+   directive.
 
-   The :rst:dir:`!seealso` directive is typically placed in a section
-   just before any subsections.
-   The content of the :rst:dir:`seealso` directive should be
-   either a single line or a reStructuredText `definition list`_.
+   The :rst:dir:`seealso` directive is typically placed in a section just before
+   any subsections.  For the HTML output, it is shown boxed off from the main
+   flow of the text.
 
-   .. _definition list: https://docutils.sourceforge.io/docs/ref/rst/restructuredtext.html#definition-lists
-
-   Example::
+   The content of the :rst:dir:`seealso` directive should be a reST definition
+   list. Example::
 
       .. seealso::
 
-         Python's :py:mod:`zipfile` module
-            Documentation of Python's standard :py:mod:`zipfile` module.
+         Module :py:mod:`zipfile`
+            Documentation of the :py:mod:`zipfile` standard module.
 
-         `GNU tar manual, Basic Tar Format <https://example.org>`_
+         `GNU tar manual, Basic Tar Format <http://link>`_
             Documentation for tar archive files, including GNU tar extensions.
 
-   .. seealso::
+   There's also a "short form" allowed that looks like this::
 
-      Python's :py:mod:`zipfile` module
-         Documentation of Python's standard :py:mod:`zipfile` module.
+      .. seealso:: modules :py:mod:`zipfile`, :py:mod:`tarfile`
 
-      `GNU tar manual, Basic Tar Format <https://example.org>`_
-         Documentation for tar archive files, including GNU tar extensions.
-
-
-.. _collapsible-admonitions:
-
-.. rubric:: Collapsible text
-
-.. versionadded:: 8.2
-
-Each admonition directive supports a ``:collapsible:`` option,
-to make the content of the admonition collapsible
-(where supported by the output format).
-This can be useful for content that is not always relevant.
-By default, collapsible admonitions are initially open,
-but this can be controlled with the ``open`` and ``closed`` arguments
-to the ``:collapsible:`` option, which change the default state.
-In output formats that don't support collapsible content,
-the text is always included.
-For example:
-
-.. code-block:: rst
-
-  .. note::
-     :collapsible:
-
-     This note is collapsible, and initially open by default.
-
-  .. admonition:: Example
-     :collapsible: open
-
-     This example is collapsible, and initially open.
-
-  .. hint::
-     :collapsible: closed
-
-     This hint is collapsible, but initially closed.
-
-.. note::
-  :collapsible:
-
-  This note is collapsible, and initially open by default.
-
-.. admonition:: Example
-  :collapsible: open
-
-  This example is collapsible, and initially open.
-
-.. hint::
-  :collapsible: closed
-
-  This hint is collapsible, but initially closed.
-
-
-Describing changes between versions
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-.. index:: pair: added; in version
-           pair: changes; in version
-           pair: removed; in version
-
-.. rst:directive:: .. version-added:: version [brief explanation]
-                   .. versionadded:: version [brief explanation]
-
-   This directive documents the version of the project
-   which added the described feature.
-   When this applies to an entire module or component,
-   it should be placed at the top of the relevant section before any prose.
-
-   The first argument must be given and is the version in question.
-
-   Give the explanation of the change in the directive **body**.
-   The body is nested reStructuredText, so block constructs such as
-   lists, nested directives, and literal blocks (``::``) work as usual.
-
-   A *brief* explanation may instead be given as a second argument,
-   on the same line as the version or continued on the next line
-   with no blank line. That argument is parsed as inline text only.
-
-   .. note::
-      A blank line after the version starts the body. Use a blank line
-      whenever the explanation needs block markup.
-
-   Further paragraphs in the body should be aligned with the
-   "Added in version ..." label, rather than indented as a nested block.
-
-   .. version-changed:: 9.0
-      The :rst:dir:`versionadded` directive was renamed to :rst:dir:`version-added`.
-      The previous name is retained as an alias.
-
-   Example of a brief explanation given as the second argument::
-
-      .. version-added:: 2.5
-         The *spam* parameter.
-
-   This is rendered as:
-
-   .. version-added:: 2.5
-      The *spam* parameter.
-
-   To include a literal block, leave a blank line so the explanation
-   is the body::
-
-      .. version-added:: 2.5
-
-         The *spam* parameter now accepts a sequence::
-
-            spam(eggs)
-
-   This is rendered as:
-
-   .. version-added:: 2.5
-
-      The *spam* parameter now accepts a sequence::
-
-         spam(eggs)
-
-.. rst:directive:: .. version-changed:: version [brief explanation]
-                   .. versionchanged:: version [brief explanation]
-
-   Similar to :rst:dir:`version-added`, but describes when and what changed in
-   the named feature in some way (new parameters, changed side effects, etc.).
-
-   .. version-changed:: 9.0
-      The :rst:dir:`versionchanged` directive was renamed to :rst:dir:`version-changed`.
-      The previous name is retained as an alias.
-
-   Example::
-
-      .. version-changed:: 2.8
-         The *spam* parameter is now of type *boson*.
-
-   .. version-changed:: 2.8
-      The *spam* parameter is now of type *boson*.
-
-.. rst:directive:: .. version-deprecated:: version [brief explanation]
-                   .. deprecated:: version [brief explanation]
-
-   Similar to :rst:dir:`version-added`, but describes when the feature was
-   deprecated.
-   An explanation can also be given as described for :rst:dir:`version-added`,
-   for example to tell the reader what to use instead.
-
-   .. version-changed:: 9.0
-      The :rst:dir:`deprecated` directive was renamed to :rst:dir:`version-deprecated`.
-      The previous name is retained as an alias
-
-   Example::
-
-      .. version-deprecated:: 3.1
-         Use :py:func:`spam` instead.
-
-   .. version-deprecated:: 3.1
-      Use :py:func:`!spam` instead.
-
-.. rst:directive:: .. version-removed:: version [brief explanation]
-                   .. versionremoved:: version [brief explanation]
-
-   Similar to :rst:dir:`version-added`, but describes when the feature was removed.
-   An explanation can also be given as described for :rst:dir:`version-added`,
-   for example to tell the reader what to use instead, or why the feature was
-   removed.
-
-   .. version-added:: 7.3
-
-   .. version-changed:: 9.0
-      The :rst:dir:`versionremoved` directive was renamed to :rst:dir:`version-removed`.
-      The previous name is retained as an alias.
-
-   Example::
-
-      .. version-removed:: 4.0
-         The :py:func:`spam` function is more flexible, and should be used instead.
-
-   .. version-removed:: 4.0
-      The :py:func:`!spam` function is more flexible, and should be used instead.
-
-
-Presentational
-^^^^^^^^^^^^^^
+   .. versionadded:: 0.5
+      The short form.
 
 .. rst:directive:: .. rubric:: title
 
-   A rubric is like an informal heading that doesn't correspond to the document's structure,
-   i.e. it does not create a table of contents node.
+   This directive creates a paragraph heading that is not used to create a
+   table of contents node.
 
    .. note::
 
@@ -669,34 +363,12 @@ Presentational
       assumed to only contain footnote definitions and therefore would create an
       empty heading.
 
-   .. rubric:: Options
-
-   .. rst:directive:option:: class: class names
-      :type: a list of class names, separated by spaces
-
-      Assign `class attributes`_.
-      This is a :dudir:`common option <common-options>`.
-
-   .. rst:directive:option:: name: label
-      :type: text
-
-      An implicit target name that can be referenced using :rst:role:`ref`.
-      This is a :dudir:`common option <common-options>`.
-
-   .. rst:directive:option:: heading-level: n
-      :type: number from 1 to 6
-
-      .. versionadded:: 7.4.1
-
-      Use this option to specify the heading level of the rubric.
-      In this case the rubric will be rendered as ``<h1>`` to ``<h6>`` for HTML output,
-      or as the corresponding non-numbered sectioning command for LaTeX
-      (see :confval:`latex_toplevel_sectioning`).
-
-
 .. rst:directive:: centered
 
-   This directive creates a centered boldfaced line of text.
+   This directive creates a centered boldfaced line of text.  Use it as
+   follows::
+
+      .. centered:: LICENSE AGREEMENT
 
    .. deprecated:: 1.1
       This presentation-only directive is a legacy from older versions.
@@ -709,22 +381,17 @@ Presentational
    compact list by either distributing more than one item horizontally, or
    reducing spacing between items, depending on the builder.
 
-   .. rubric:: Options
+   For builders that support the horizontal distribution, there is a ``columns``
+   option that specifies the number of columns; it defaults to 2.  Example::
 
-   .. rst:directive:option:: columns: n
-      :type: int
+      .. hlist::
+         :columns: 3
 
-      The number of columns; defaults to 2.
-      For example::
-
-         .. hlist::
-            :columns: 3
-
-            * A list of
-            * short items
-            * that should be
-            * displayed
-            * horizontally
+         * A list of
+         * short items
+         * that should be
+         * displayed
+         * horizontally
 
    .. versionadded:: 0.6
 
@@ -740,8 +407,8 @@ Showing code examples
 There are multiple ways to show syntax-highlighted literal code blocks in
 Sphinx:
 
-* using :ref:`reStructuredText doctest blocks <rst-doctest-blocks>`;
-* using :ref:`reStructuredText literal blocks <rst-literal-blocks>`, optionally in
+* using :ref:`reST doctest blocks <rst-doctest-blocks>`;
+* using :ref:`reST literal blocks <rst-literal-blocks>`, optionally in
   combination with the :rst:dir:`highlight` directive;
 * using the :rst:dir:`code-block` directive;
 * and using the :rst:dir:`literalinclude` directive.
@@ -798,7 +465,7 @@ __ https://pygments.org/docs/lexers
    As discussed previously, *language* can be any lexer alias supported by
    Pygments.
 
-   .. rubric:: Options
+   .. rubric:: options
 
    .. rst:directive:option:: linenothreshold: threshold
       :type: number (optional)
@@ -824,7 +491,6 @@ __ https://pygments.org/docs/lexers
 
 .. rst:directive:: .. code-block:: [language]
                    .. sourcecode:: [language]
-                   .. code:: [language]
 
    Example::
 
@@ -843,7 +509,7 @@ __ https://pygments.org/docs/lexers
    .. versionchanged:: 2.0
       The ``language`` argument becomes optional.
 
-   .. rubric:: Options
+   .. rubric:: options
 
    .. rst:directive:option:: linenos
       :type: no value
@@ -878,20 +544,20 @@ __ https://pygments.org/docs/lexers
 
           def some_function():
               interesting = False
-              print('This line is highlighted.')
-              print('This one is not...')
-              print('...but this one is.')
+              print 'This line is highlighted.'
+              print 'This one is not...'
+              print '...but this one is.'
 
       .. versionadded:: 1.1
       .. versionchanged:: 1.6.6
          LaTeX supports the ``emphasize-lines`` option.
 
-   .. rst:directive:option:: force
+   .. rst:directive:option: force
       :type: no value
 
-      Ignore minor errors on highlighting.
+      Ignore minor errors on highlighting
 
-      .. versionadded:: 2.1
+      .. versionchanged:: 2.1
 
    .. rst:directive:option:: caption: caption of code block
       :type: text
@@ -910,7 +576,7 @@ __ https://pygments.org/docs/lexers
            :caption: this.py
            :name: this-py
 
-           print('Explicit is better than implicit.')
+           print 'Explicit is better than implicit.'
 
       In order to cross-reference a code-block using either the
       :rst:role:`ref` or the :rst:role:`numref` role, it is necessary
@@ -931,8 +597,7 @@ __ https://pygments.org/docs/lexers
    .. rst:directive:option:: class: class names
       :type: a list of class names separated by spaces
 
-      Assign `class attributes`_.
-      This is a :dudir:`common option <common-options>`.
+      The class name of the graph.
 
       .. versionadded:: 1.4
 
@@ -941,7 +606,7 @@ __ https://pygments.org/docs/lexers
 
       Strip indentation characters from the code block.  When number given,
       leading N characters are removed.  When no argument given, leading spaces
-      are removed via :func:`textwrap.dedent`.  For example::
+      are removed via :func:`textwrap.dedent()`.  For example::
 
          .. code-block:: ruby
             :linenos:
@@ -953,14 +618,19 @@ __ https://pygments.org/docs/lexers
       .. versionchanged:: 3.5
          Support automatic dedent.
 
+   .. rst:directive:option:: force
+      :type: no value
+
+      If given, minor errors on highlighting are ignored.
+
+      .. versionadded:: 2.1
+
 .. rst:directive:: .. literalinclude:: filename
 
    Longer displays of verbatim text may be included by storing the example text
    in an external file containing only plain text.  The file may be included
-   using the ``literalinclude`` directive. [#]_
-   For example, to include the Python source file :file:`example.py`, use:
-
-   .. code-block:: rst
+   using the ``literalinclude`` directive. [#]_ For example, to include the
+   Python source file :file:`example.py`, use::
 
       .. literalinclude:: example.py
 
@@ -968,240 +638,150 @@ __ https://pygments.org/docs/lexers
    it is absolute (starting with ``/``), it is relative to the top source
    directory.
 
-   .. rubric:: General options
+   **Additional options**
 
-   .. rst:directive:option:: class: class names
-      :type: a list of class names, separated by spaces
+   Like :rst:dir:`code-block`, the directive supports the ``linenos`` flag
+   option to switch on line numbers, the ``lineno-start`` option to select the
+   first line number, the ``emphasize-lines`` option to emphasize particular
+   lines, the ``name`` option to provide an implicit target name, the
+   ``dedent`` option to strip indentation characters for the code block, and a
+   ``language`` option to select a language different from the current file's
+   standard language. In addition, it supports the ``caption`` option; however,
+   this can be provided with no argument to use the filename as the caption.
+   Example with options::
 
-      Assign `class attributes`_.
-      This is a :dudir:`common option <common-options>`.
+      .. literalinclude:: example.rb
+         :language: ruby
+         :emphasize-lines: 12,15-18
+         :linenos:
 
-      .. _class attributes: https://docutils.sourceforge.io/docs/ref/doctree.html#classes
+   Tabs in the input are expanded if you give a ``tab-width`` option with the
+   desired tab width.
 
-      .. versionadded:: 1.4
+   Include files are assumed to be encoded in the :confval:`source_encoding`.
+   If the file has a different encoding, you can specify it with the
+   ``encoding`` option::
 
-   .. rst:directive:option:: name: label
-      :type: text
+      .. literalinclude:: example.py
+         :encoding: latin-1
 
-      An implicit target name that can be referenced using :rst:role:`ref`.
-      This is a :dudir:`common option <common-options>`.
+   The directive also supports including only parts of the file.  If it is a
+   Python module, you can select a class, function or method to include using
+   the ``pyobject`` option::
 
-      .. versionadded:: 1.3
+      .. literalinclude:: example.py
+         :pyobject: Timer.start
 
-   .. rst:directive:option:: caption: caption
-      :type: text
+   This would only include the code lines belonging to the ``start()`` method
+   in the ``Timer`` class within the file.
 
-      Add a caption above the included content.
-      If no argument is given, the filename is used as the caption.
+   Alternately, you can specify exactly which lines to include by giving a
+   ``lines`` option::
 
-      .. versionadded:: 1.3
+      .. literalinclude:: example.py
+         :lines: 1,3,5-10,20-
 
-   .. rubric:: Options for formatting
+   This includes the lines 1, 3, 5 to 10 and lines 20 to the last line.
 
-   .. rst:directive:option:: dedent: number
-      :type: number or no value
+   Another way to control which part of the file is included is to use the
+   ``start-after`` and ``end-before`` options (or only one of them).  If
+   ``start-after`` is given as a string option, only lines that follow the
+   first line containing that string are included.  If ``end-before`` is given
+   as a string option, only lines that precede the first lines containing that
+   string are included. The ``start-at`` and ``end-at`` options behave in a
+   similar way, but the lines containing the matched string are included.
 
-      Strip indentation characters from the included content.
-      When a number is given, the leading N characters are removed.
-      When no argument given, all common leading indentation is removed
-      (using :func:`textwrap.dedent`).
+   ``start-after``/``start-at`` and ``end-before``/``end-at`` can have same string.
+   ``start-after``/``start-at`` filter lines before the line that contains
+   option string (``start-at`` will keep the line). Then ``end-before``/``end-at``
+   filter lines after the line that contains option string (``end-at`` will keep
+   the line and ``end-before`` skip the first line).
 
-      .. versionadded:: 1.3
-      .. versionchanged:: 3.5
-         Support automatic dedent.
+   .. note::
 
-   .. rst:directive:option:: tab-width: N
-      :type: number
+      If you want to select only ``[second-section]`` of ini file like the
+      following, you can use ``:start-at: [second-section]`` and
+      ``:end-before: [third-section]``:
 
-      Expand tabs to N spaces.
+      .. code-block:: ini
 
-      .. versionadded:: 1.0
+         [first-section]
 
-   .. rst:directive:option:: encoding
-      :type: text
+         var_in_first=true
 
-      Explicitly specify the encoding of the file.
-      This overwrites the default encoding (UTF-8).
-      For example:
+         [second-section]
 
-      .. code-block:: rst
+         var_in_second=true
 
-         .. literalinclude:: example.txt
-            :encoding: latin-1
+         [third-section]
 
-      .. versionadded:: 0.4.3
+         var_in_third=true
 
-   .. rst:directive:option:: linenos
-      :type: no value
+      Useful cases of these option is working with tag comments.
+      ``:start-after: [initialize]`` and ``:end-before: [initialized]`` options
+      keep lines between comments:
 
-      Show line numbers alongside the included content.
-      By default, line numbers are counted from 1.
-      This can be changed by the options ``:lineno-start:`` and ``:lineno-match:``.
+      .. code-block:: py
 
-   .. rst:directive:option:: lineno-start: number
-      :type: number
+         if __name__ == "__main__":
+             # [initialize]
+             app.start(":8000")
+             # [initialized]
 
-      Set line number for the first line to show.
-      If given, this automatically activates ``:linenos:``.
 
-   .. rst:directive:option:: lineno-match
+   When lines have been selected in any of the ways described above, the line
+   numbers in ``emphasize-lines`` refer to those selected lines, counted
+   consecutively starting at ``1``.
 
-      When including only parts of a file and show the original line numbers.
-      This is only allowed only when the selection consists of contiguous lines.
+   When specifying particular parts of a file to display, it can be useful to
+   display the original line numbers. This can be done using the
+   ``lineno-match`` option, which is however allowed only when the selection
+   consists of contiguous lines.
 
-      .. versionadded:: 1.3
+   You can prepend and/or append a line to the included code, using the
+   ``prepend`` and ``append`` option, respectively.  This is useful e.g. for
+   highlighting PHP code that doesn't include the ``<?php``/``?>`` markers.
 
-   .. rst:directive:option:: emphasize-lines: line numbers
-      :type: comma separated numbers
+   If you want to show the diff of the code, you can specify the old file by
+   giving a ``diff`` option::
 
-      Emphasise particular lines of the included content.
-      For example:
+      .. literalinclude:: example.py
+         :diff: example.py.orig
 
-      .. code-block:: rst
+   This shows the diff between ``example.py`` and ``example.py.orig`` with
+   unified diff format.
 
-         .. literalinclude:: example.txt
-            :emphasize-lines: 1,2,4-6
+   A ``force`` option can ignore minor errors on highlighting.
 
-   .. rst:directive:option:: language: language
-      :type: text
-
-      Select a highlighting language (`Pygments lexer`_) different from
-      the current file's standard language
-      (set by :rst:dir:`highlight` or :confval:`highlight_language`).
-
-      .. _Pygments lexer: https://pygments.org/docs/lexers/
-
-   .. rst:directive:option:: force
-      :type: no value
-
-      Ignore minor errors in highlighting.
-
-      .. versionadded:: 2.1
-
-   .. rubric:: Options for selecting the content to include
-
-   .. rst:directive:option:: pyobject: object
-      :type: text
-
-      For Python files, only include the specified class, function or method:
-
-      .. code-block:: rst
-
-         .. literalinclude:: example.py
-            :pyobject: Timer.start
-
-      .. versionadded:: 0.6
-
-   .. rst:directive:option:: lines: line numbers
-      :type: comma separated numbers
-
-      Specify exactly which lines to include::
-
-         .. literalinclude:: example.py
-            :lines: 1,3,5-10,20-
-
-      This includes line 1, line 3, lines 5 to 10, and line 20 to the end.
-
-      .. versionadded:: 0.6
-
-   .. rst:directive:option:: start-at: text
-                             start-after: text
-                             end-before: text
-                             end-at: text
-
-      Another way to control which part of the file is included is to use
-      the ``start-after`` and ``end-before`` options (or only one of them).
-      If ``start-after`` is given as a string option,
-      only lines that follow the first line containing that string are included.
-      If ``end-before`` is given as a string option,
-      only lines that precede the first lines containing that string are included.
-      The ``start-at`` and ``end-at`` options behave in a similar way,
-      but the lines containing the matched string are included.
-
-      ``start-after``/``start-at`` and ``end-before``/``end-at`` can have same string.
-      ``start-after``/``start-at`` filter lines before the line
-      that contains the option string
-      (``start-at`` will keep the line).
-      Then ``end-before``/``end-at`` filter lines after the line
-      that contains the option string
-      (``end-at`` will keep the line and ``end-before`` skip the first line).
-
-      .. versionadded:: 0.6
-         Added the ``start-after`` and ``end-before`` options.
-      .. versionadded:: 1.5
-         Added the ``start-at``, and ``end-at`` options.
-
-      .. tip::
-
-         To only select ``[second-section]`` of an INI file such as the following,
-         use ``:start-at: [second-section]`` and ``:end-before: [third-section]``:
-
-         .. code-block:: ini
-
-            [first-section]
-            var_in_first=true
-
-            [second-section]
-            var_in_second=true
-
-            [third-section]
-            var_in_third=true
-
-         These options can be useful when working with tag comments.
-         Using ``:start-after: [initialise]`` and ``:end-before: [initialised]``
-         keeps the lines between between the two comments below:
-
-         .. code-block:: py
-
-            if __name__ == "__main__":
-                # [initialise]
-                app.start(":8000")
-                # [initialised]
-
-         When lines have been selected in any of the ways described above,
-         the line numbers in ``emphasize-lines`` refer to these selected lines,
-         counted consecutively starting from 1.
-
-   .. rst:directive:option:: prepend: line
-      :type: text
-
-      Prepend a line before the included code.
-      This can be useful for example when highlighting
-      PHP code that doesn't include the ``<?php`` or ``?>`` markers.
-
-      .. versionadded:: 1.0
-
-   .. rst:directive:option:: append: line
-      :type: text
-
-      Append a line after the included code.
-      This can be useful for example when highlighting
-      PHP code that doesn't include the ``<?php`` or ``?>`` markers.
-
-      .. versionadded:: 1.0
-
-   .. rst:directive:option:: diff: filename
-
-      Show the diff of two files.
-      For example:
-
-      .. code-block:: rst
-
-         .. literalinclude:: example.txt
-            :diff: example.txt.orig
-
-      This shows the diff between ``example.txt`` and ``example.txt.orig``
-      with unified diff format.
-
-      .. versionadded:: 1.3
+   .. versionchanged:: 0.4.3
+      Added the ``encoding`` option.
 
    .. versionchanged:: 0.6
-      Added support for absolute filenames.
+      Added the ``pyobject``, ``lines``, ``start-after`` and ``end-before``
+      options, as well as support for absolute filenames.
+
+   .. versionchanged:: 1.0
+      Added the ``prepend``, ``append``, and ``tab-width`` options.
+
+   .. versionchanged:: 1.3
+      Added the ``diff``, ``lineno-match``, ``caption``, ``name``, and
+      ``dedent`` options.
+
+   .. versionchanged:: 1.4
+      Added the ``class`` option.
+
+   .. versionchanged:: 1.5
+      Added the ``start-at``, and ``end-at`` options.
 
    .. versionchanged:: 1.6
-      With both ``start-after`` and ``lines`` in use,
-      the first line as per ``start-after`` is considered to be
-      with line number ``1`` for ``lines``.
+      With both ``start-after`` and ``lines`` in use, the first line as per
+      ``start-after`` is considered to be with line number ``1`` for ``lines``.
+
+   .. versionchanged:: 2.1
+      Added the ``force`` option.
+
+   .. versionchanged:: 3.5
+      Support automatic dedent.
 
 .. _glossary-directive:
 
@@ -1210,8 +790,8 @@ Glossary
 
 .. rst:directive:: .. glossary::
 
-   This directive must contain a reStructuredText definition-list-like markup
-   with terms and definitions.  The definitions will then be referenceable with the
+   This directive must contain a reST definition-list-like markup with terms and
+   definitions.  The definitions will then be referenceable with the
    :rst:role:`term` role.  Example::
 
       .. glossary::
@@ -1256,6 +836,9 @@ Glossary
    text only have "term" part. In this case, translated "localized term" will be
    categorized in "key" group.
 
+   .. versionadded:: 0.6
+      You can now give the glossary directive a ``:sorted:`` flag that will
+      automatically sort the entries alphabetically.
 
    .. versionchanged:: 1.1
       Now supports multiple terms and inline markup in terms.
@@ -1263,19 +846,9 @@ Glossary
    .. versionchanged:: 1.4
       Index key for glossary term should be considered *experimental*.
 
-
-   .. rubric:: Options
-
-   .. rst:directive:option:: sorted
-
-      Sort the entries alphabetically.
-
-      .. versionadded:: 0.6
-
-      .. versionchanged:: 4.4
-         In internationalized documentation, sort according to translated terms.
-
-
+   .. versionchanged:: 4.4
+      In internationalized documentation, the ``:sorted:`` flag sorts
+      according to translated terms.
 
 Meta-information markup
 -----------------------
@@ -1308,7 +881,7 @@ Index-generating markup
 
 Sphinx automatically creates index entries from all object descriptions (like
 functions, classes or attributes) like discussed in
-:doc:`/usage/domains/index`.
+:doc:`/usage/restructuredtext/domains`.
 
 However, there is also explicit markup available, to make the index more
 comprehensive and enable index entries in documents where information is not
@@ -1349,7 +922,7 @@ mainly contained in information units, such as the language reference.
       (this notation is also used below to describe what entries are created).
       Examples:
 
-      .. code-block:: rst
+      .. code:: reStructuredText
 
          .. index:: single: execution
                     single: execution; context
@@ -1362,7 +935,7 @@ mainly contained in information units, such as the language reference.
       The pair of values must be separated by a semicolon.
       Example:
 
-      .. code-block:: rst
+      .. code:: reStructuredText
 
          .. index:: pair: loop; statement
 
@@ -1372,7 +945,7 @@ mainly contained in information units, such as the language reference.
       All three values must be separated by a semicolon.
       Example:
 
-      .. code-block:: rst
+      .. code:: reStructuredText
 
          .. index:: triple: module; search; path
 
@@ -1382,7 +955,7 @@ mainly contained in information units, such as the language reference.
       A shortcut to create an index entry that refers to another entry.
       Example:
 
-      .. code-block:: rst
+      .. code:: reStructuredText
 
          .. index:: see: entry; other
 
@@ -1424,7 +997,7 @@ mainly contained in information units, such as the language reference.
    .. versionchanged:: 1.1
       Added ``see`` and ``seealso`` types, as well as marking main entries.
 
-   .. rubric:: Options
+   .. rubric:: options
 
    .. rst:directive:option:: name: a label for hyperlink
       :type: text
@@ -1449,7 +1022,7 @@ mainly contained in information units, such as the language reference.
    case, the "target" part can be a full entry as described for the directive
    above.  For example::
 
-      This is a normal reStructuredText :index:`paragraph` that contains several
+      This is a normal reST :index:`paragraph` that contains several
       :index:`index entries <pair: index; entry>`.
 
    .. versionadded:: 1.1
@@ -1467,11 +1040,10 @@ Including content based on tags
 
       .. only:: html and draft
 
-   Undefined tags are false, defined tags are true
-   (tags can be defined via the :option:`--tag <sphinx-build --tag>`
-   command-line option or within :file:`conf.py`, see :ref:`here <conf-tags>`).
-   Boolean expressions (like ``(latex or html) and draft``) are supported
-   and may use parentheses.
+   Undefined tags are false, defined tags (via the ``-t`` command-line option or
+   within :file:`conf.py`, see :ref:`here <conf-tags>`) are true.  Boolean
+   expressions, also using parentheses (like ``html and (latex or draft)``) are
+   supported.
 
    The *format* and the *name* of the current builder (``html``, ``latex`` or
    ``text``) are always set as a tag [#]_.  To make the distinction between
@@ -1522,20 +1094,11 @@ Check the :confval:`latex_table_style`.
    complex contents such as multiple paragraphs, blockquotes, lists, literal
    blocks, will render correctly to LaTeX output.
 
-.. versionchanged:: 9.0
-   The partial support of the LaTeX builder for nesting a table in another
-   has been extended.
-   Formerly Sphinx would raise an error if ``longtable`` class was specified
-   for a table containing a nested table, and some cases would not raise an
-   error at Sphinx level but fail at LaTeX level during PDF build.  This is a
-   complex topic in LaTeX rendering and the output can sometimes be improved
-   via the :rst:dir:`tabularcolumns` directive.
-
 .. rst:directive:: .. tabularcolumns:: column spec
 
-   This directive influences only the LaTeX output, and only for the next
-   table in source.  The mandatory argument is a column specification (known
-   as an "alignment preamble" in LaTeX idiom).  Please refer to a LaTeX
+   This directive influences only the LaTeX output for the next table in
+   source.  The mandatory argument is a column specification (known as an
+   "alignment preamble" in LaTeX idiom).  Please refer to a LaTeX
    documentation, such as the `wiki page`_, for basics of such a column
    specification.
 
@@ -1543,85 +1106,52 @@ Check the :confval:`latex_table_style`.
 
    .. versionadded:: 0.3
 
-   Sphinx renders tables with at most 30 rows using ``tabulary`` (or
-   ``tabular`` if at least one cell contains either a code-block or a nested
-   table), and those with more rows with ``longtable``.  The advantage of
-   using ``tabulary`` is that it tries to compute automatically (internally to
-   LaTeX) suitable column widths.
-
-   The ``tabulary`` algorithm often works well, but in some cases when a cell
-   contains long paragraphs, the column will be given a large width and other
-   columns whose cells contain only single words may end up too narrow.  The
-   :rst:dir:`tabularcolumns` can help solve this via providing to LaTeX a
-   custom "alignment preamble" (aka "colspec").  For example ``lJJ`` will be
-   suitable for a three-columns table whose first column contains only single
-   words and the other two have cells with long paragraphs.
-
    .. note::
 
-      Of course, a fully automated solution would be better, and it is still
-      hoped for, but it is an intrinsic aspect of ``tabulary``, and the latter
-      is in use by Sphinx ever since ``0.3``...  It looks as if solving the
-      problem of squeezed columns could require substantial changes to that
-      LaTeX package.  And no good alternative appears to exist, as of 2025.
+      :rst:dir:`tabularcolumns` conflicts with ``:widths:`` option of table
+      directives.  If both are specified, ``:widths:`` option will be ignored.
 
-   .. hint::
+   Sphinx will render tables with more than 30 rows with ``longtable``.
+   Besides the ``l``, ``r``, ``c`` and ``p{width}`` column specifiers, one can
+   also use ``\X{a}{b}`` (new in version 1.5) which configures the column
+   width to be a fraction ``a/b`` of the total line width and ``\Y{f}`` (new
+   in version 1.6) where ``f`` is a decimal: for example ``\Y{0.2}`` means that
+   the column will occupy ``0.2`` times the line width.
 
-      A way to solve the issue for all tables at once, is to inject in the
-      LaTeX preamble (see :confval:`latex_elements`) a command such as
-      ``\setlength{\tymin}{1cm}`` which causes all columns to be at least
-      ``1cm`` wide (not counting inter-column whitespace).  Currently, Sphinx
-      configures ``\tymin`` to allow room for three characters at least.
+   When this directive is used for a table with at most 30 rows, Sphinx will
+   render it with ``tabulary``.  One can then use specific column types ``L``
+   (left), ``R`` (right), ``C`` (centered) and ``J`` (justified).  They have
+   the effect of a ``p{width}`` (i.e. each cell is a LaTeX ``\parbox``) with
+   the specified internal text alignment and an automatically computed
+   ``width``.
 
-   Here is a more sophisticated "colspec", for a 4-columns table:
+   .. warning::
 
-   .. code-block:: latex
+      - Cells that contain list-like elements such as object descriptions,
+        blockquotes or any kind of lists are not compatible with the ``LRCJ``
+        column types.  The column type must then be some ``p{width}`` with an
+        explicit ``width`` (or ``\X{a}{b}`` or ``\Y{f}``).
 
-      .. tabularcolumns:: >{\raggedright}\Y{.4}>{\centering}\Y{.1}>{\sphinxcolorblend{!95!red}\centering\noindent\bfseries\color{red}}\Y{.12}>{\raggedright\arraybackslash}\Y{.38}
+      - Literal blocks do not work with ``tabulary`` at all.  Sphinx will
+        fall back to ``tabular`` or ``longtable`` environments and generate a
+        suitable column specification.
 
-   This is used in Sphinx own PDF docs at :ref:`dev-deprecated-apis`.
-   Regarding column widths, this "colspec" achieves the same as would
-   ``:widths:`` option set to ``40 10 12 38`` but it injects extra effects.
-
-   .. note::
-
-      In case both :rst:dir:`tabularcolumns` and ``:widths:`` option of table
-      directives are used, ``:widths:`` option will be ignored by the LaTeX
-      builder.  Of course it is obeyed by other builders.
-
-   Literal blocks do not work at all with ``tabulary`` and Sphinx will then
-   fall back to ``tabular`` LaTeX environment.  It will employ the
-   :rst:dir:`tabularcolumns` specification in that case only if it contains no
-   usage of the ``tabulary`` specific column types (which are ``L``, ``R``,
-   ``C`` and ``J``).
-
-   Besides the LaTeX ``l``, ``r``, ``c`` and ``p{width}`` column specifiers,
-   and the ``tabulary`` specific ``L``, ``R``, ``C`` and ``J``, one can also
-   use (with all table types) ``\X{a}{b}`` which configures the column width
-   to be a fraction ``a/b`` of the total line width and ``\Y{f}`` where ``f``
-   is a decimal: for example ``\Y{0.2}`` means that the column will occupy
-   ``0.2`` times the line width.
+In absence of the :rst:dir:`tabularcolumns` directive, and for a table with at
+most 30 rows and no problematic cells as described in the above warning,
+Sphinx uses ``tabulary`` and the ``J`` column-type for every column.
 
 .. versionchanged:: 1.6
 
-   Sphinx uses ``J`` (justified) by default with ``tabulary``, not ``L``
-   (flushed-left).  To revert, include ``\newcolumntype{T}{L}`` in the LaTeX
-   preamble, as in fact Sphinx uses ``T`` and sets it by default to be an
-   alias of ``J``.
+   Formerly, the ``L`` column-type was used (text is flushed-left).  To revert
+   to this, include ``\newcolumntype{T}{L}`` in the LaTeX preamble, as in fact
+   Sphinx uses ``T`` and sets it by default to be an alias of ``J``.
 
-.. versionchanged:: 9.0
+.. hint::
 
-   Formerly, Sphinx did not use ``tabulary`` if the table had at least one
-   cell containing "problematic" elements such as lists, object descriptions,
-   blockquotes (etc...) because such contents are not out-of-the-box
-   compatible with ``tabulary``.  At ``9.0`` a technique, which was already
-   in use for merged cells, was extended to such cases, and the sole
-   "problematic" contents are code-blocks and nested tables.  So tables
-   containing (only) cells with multiple paragraphs, bullet or enumerated
-   lists, or line blocks, will now better fit to their contents (if not
-   rendered by ``longtable``).  Cells with object descriptions or admonitions
-   will still have a tendency to induce the table to fill the full text area
-   width, but columns in that table with no such contents will be tighter.
+   A frequent issue with ``tabulary`` is that columns with little contents
+   appear to be "squeezed".  One can add to the LaTeX preamble for example
+   ``\setlength{\tymin}{40pt}`` to ensure a minimal column width of ``40pt``,
+   the ``tabulary`` default of ``10pt`` being too small.
 
 .. hint::
 
@@ -1670,53 +1200,23 @@ or use Python raw strings (``r"raw"``).
 
       .. math:: (a + b)^2 = a^2 + 2ab + b^2
 
-   .. rubric:: Options
+   Normally, equations are not numbered.  If you want your equation to get a
+   number, use the ``label`` option.  When given, it selects an internal label
+   for the equation, by which it can be cross-referenced, and causes an equation
+   number to be issued.  See :rst:role:`eq` for an example.  The numbering
+   style depends on the output format.
 
-   .. rst:directive:option:: class: class names
-      :type: a list of class names, separated by spaces
+   There is also an option ``nowrap`` that prevents any wrapping of the given
+   math in a math environment.  When you give this option, you must make sure
+   yourself that the math is properly set up.  For example::
 
-      Assign `class attributes`_.
-      This is a :dudir:`common option <common-options>`.
+      .. math::
+         :nowrap:
 
-      .. _class attributes: https://docutils.sourceforge.io/docs/ref/doctree.html#classes
-
-   .. rst:directive:option:: name: label
-      :type: text
-
-      An implicit target name that can be referenced using :rst:role:`ref`.
-      This is a :dudir:`common option <common-options>`.
-
-   .. rst:directive:option:: label: label
-      :type: text
-
-      Normally, equations are not numbered.  If you want your equation to get a
-      number, use the ``label`` option.  When given, it selects an internal label
-      for the equation, by which it can be cross-referenced, and causes an equation
-      number to be issued.  See :rst:role:`eq` for an example.  The numbering
-      style depends on the output format.
-
-   .. rst:directive:option:: no-wrap
-
-      Prevent wrapping of the given math in a math environment.
-      When you give this option, you must make sure
-      yourself that the math is properly set up.
-      For example::
-
-         .. math::
-            :no-wrap:
-
-            \begin{eqnarray}
-               y    & = & ax^2 + bx + c \\
-               f(x) & = & x^2 + 2xy + y^2
-            \end{eqnarray}
-
-      .. versionchanged:: 8.2
-
-         The directive option ``:nowrap:`` was renamed to ``:no-wrap:``.
-
-         The previous name has been retained as an alias,
-         but will be deprecated and removed
-         in a future version of Sphinx.
+         \begin{eqnarray}
+            y    & = & ax^2 + bx + c \\
+            f(x) & = & x^2 + 2xy + y^2
+         \end{eqnarray}
 
 .. _AmSMath LaTeX package: https://www.ams.org/publications/authors/tex/amslatex
 
@@ -1734,51 +1234,49 @@ Grammar production displays
 ---------------------------
 
 Special markup is available for displaying the productions of a formal grammar.
-The markup is simple and does not attempt to model all aspects of BNF_
-(or any derived forms), but provides enough to allow context-free grammars
-to be displayed in a way that causes uses of a symbol to be rendered
-as hyperlinks to the definition of the symbol.
-There is this directive:
+The markup is simple and does not attempt to model all aspects of BNF (or any
+derived forms), but provides enough to allow context-free grammars to be
+displayed in a way that causes uses of a symbol to be rendered as hyperlinks to
+the definition of the symbol.  There is this directive:
 
-.. _BNF: https://en.wikipedia.org/wiki/Backus%E2%80%93Naur_form
+.. rst:directive:: .. productionlist:: [productionGroup]
 
-.. rst:directive:: .. productionlist:: [production_group]
-
-   This directive is used to enclose a group of productions.
-   Each production is given on a single line and consists of a name,
-   separated by a colon from the following definition.
-   If the definition spans multiple lines, each continuation line
-   must begin with a colon placed at the same column as in the first line.
+   This directive is used to enclose a group of productions.  Each production
+   is given on a single line and consists of a name, separated by a colon from
+   the following definition.  If the definition spans multiple lines, each
+   continuation line must begin with a colon placed at the same column as in
+   the first line.
    Blank lines are not allowed within ``productionlist`` directive arguments.
 
-   The optional *production_group* directive argument serves to distinguish
-   different sets of production lists that belong to different grammars.
-   Multiple production lists with the same *production_group*
-   thus define rules in the same scope.
-   This can also be used to split the description of a long or complex grammar
-   across multiple ``productionlist`` directives with the same *production_group*.
+   The definition can contain token names which are marked as interpreted text
+   (e.g., "``sum ::= `integer` "+" `integer```") -- this generates
+   cross-references to the productions of these tokens.  Outside of the
+   production list, you can reference to token productions using
+   :rst:role:`token`.
 
-   The definition can contain token names which are marked as interpreted text,
-   (e.g. "``sum ::= `integer` "+" `integer```"),
-   to generate cross-references to the productions of these tokens.
-   Such cross-references implicitly refer to productions from the current group.
-   To reference a production from another grammar, the token name
-   must be prefixed with the group name and a colon, e.g. "``other-group:sum``".
-   If the group of the token should not be shown in the production,
-   it can be prefixed by a tilde, e.g., "``~other-group:sum``".
-   To refer to a production from an unnamed grammar,
-   the token should be prefixed by a colon, e.g., "``:sum``".
-   No further reStructuredText parsing is done in the production,
-   so that special characters (``*``, ``|``, etc) do not need to be escaped.
+   The *productionGroup* argument to :rst:dir:`productionlist` serves to
+   distinguish different sets of production lists that belong to different
+   grammars.  Multiple production lists with the same *productionGroup* thus
+   define rules in the same scope.
 
-   Token productions can be cross-referenced outwith the production list
-   by using the :rst:role:`token` role.
-   If you have used a *production_group* argument,
-   the token name must be prefixed with the group name and a colon,
-   e.g., "``my_group:sum``" instead of just "``sum``".
-   Standard :ref:`cross-referencing modifiers <xref-modifiers>`
-   may be used with the ``:token:`` role,
-   such as custom link text and suppressing the group name with a tilde (``~``).
+   Inside of the production list, tokens implicitly refer to productions
+   from the current group. You can refer to the production of another
+   grammar by prefixing the token with its group name and a colon, e.g,
+   "``otherGroup:sum``". If the group of the token should not be shown in
+   the production, it can be prefixed by a tilde, e.g.,
+   "``~otherGroup:sum``". To refer to a production from an unnamed
+   grammar, the token should be prefixed by a colon, e.g., "``:sum``".
+
+   Outside of the production list,
+   if you have given a *productionGroup* argument you must prefix the
+   token name in the cross-reference with the group name and a colon,
+   e.g., "``myGroup:sum``" instead of just "``sum``".
+   If the group should not be shown in the title of the link either
+   an explicit title can be given (e.g., "``myTitle <myGroup:sum>``"),
+   or the target can be prefixed with a tilde (e.g., "``~myGroup:sum``").
+
+   Note that no further reST parsing is done in the production, so that you
+   don't have to escape ``*`` or ``|`` characters.
 
 The following is an example taken from the Python Reference Manual::
 

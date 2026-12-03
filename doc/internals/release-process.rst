@@ -96,34 +96,30 @@ But you can also explicitly enable the pending ones using e.g.
 Python version support policy
 -----------------------------
 
-Sphinx supports at all minor versions of Python released in the past 3 years
+Sphinx supports at all minor versions of Python released in the past 42 months
 from the anticipated release date with a minimum of 3 minor versions of Python.
-This policy is derived from `SPEC 0`_, a scientific Python domain standard.
+This policy is derived from `NEP 29`_, a scientific Python domain standard.
 
-.. _SPEC 0: https://scientific-python.org/specs/spec-0000/
+.. _NEP 29: https://numpy.org/neps/nep-0029-deprecation_policy.html
 
-For example, a version of Sphinx released in May 2025 would support Python 3.11,
-3.12, and 3.13.
+For example, a version of Sphinx released in May 2024 would support Python 3.10,
+3.11, and 3.12.
 
 This is a summary table with the current policy:
 
 =========== ======
 Date        Python
 =========== ======
-05 Oct 2023 3.10+
+26 Dec 2021 3.8+
 ----------- ------
-04 Oct 2024 3.11+
+14 Apr 2023 3.9+
 ----------- ------
-24 Oct 2025 3.12+
+05 Apr 2024 3.10+
 ----------- ------
-01 Oct 2026 3.13+
------------ ------
-07 Oct 2027 3.14+
------------ ------
-09 Oct 2028 3.15+
+04 Apr 2025 3.11+
 =========== ======
 
 Release procedures
 ------------------
 
-The release procedures are listed in :file:`utils/release-checklist.rst`.
+The release procedures are listed in ``utils/release-checklist``.

@@ -1,15 +1,12 @@
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path.cwd().resolve()))
+sys.path.insert(0, os.path.abspath('.'))
 
 extensions = ['sphinx.ext.autodoc', 'sphinx.ext.coverage']
 
-coverage_modules = [
-    'grog',
-]
 coverage_ignore_pyobjects = [
-    r'^grog\.coverage_ignored(\..*)?$',
+    r'^coverage_ignored(\..*)?$',
     r'\.Ignored$',
     r'\.Documented\.ignored\d$',
 ]

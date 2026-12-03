@@ -3,25 +3,16 @@
 from __future__ import annotations
 
 import ast
-import contextlib
-import functools
 import inspect
 import itertools
-import operator
 import re
 import tokenize
+from inspect import Signature
 from token import DEDENT, INDENT, NAME, NEWLINE, NUMBER, OP, STRING
 from tokenize import COMMENT, NL
-from typing import TYPE_CHECKING
+from typing import Any
 
 from sphinx.pycode.ast import unparse as ast_unparse
-
-if TYPE_CHECKING:
-    from inspect import Signature
-    from typing import Any
-
-AssignmentLike = ast.Assign | ast.AnnAssign | ast.TypeAlias
-AssignmentLikeType = (ast.Assign, ast.AnnAssign, ast.TypeAlias)
 
 comment_re = re.compile('^\\s*#: ?(.*)\r?\n?$')
 indent_re = re.compile('^\\s*$')
@@ -32,14 +23,12 @@ def filter_whitespace(code: str) -> str:
     return code.replace('\f', ' ')  # replace FF (form feed) with whitespace
 
 
-def get_assign_targets(node: AssignmentLike) -> list[ast.expr]:
-    """Get list of targets from AssignmentLike node."""
+def get_assign_targets(node: ast.AST) -> list[ast.expr]:
+    """Get list of targets from Assign and AnnAssign node."""
     if isinstance(node, ast.Assign):
         return node.targets
-    elif isinstance(node, ast.AnnAssign):
-        return [node.target]
     else:
-        return [node.name]  # ast.TypeAlias
+        return [node.target]  # type: ignore
 
 
 def get_lvar_names(node: ast.AST, self: ast.arg | None = None) -> list[str]:
@@ -48,48 +37,47 @@ def get_lvar_names(node: ast.AST, self: ast.arg | None = None) -> list[str]:
     This raises `TypeError` if the assignment does not create new variable::
 
         ary[0] = 'foo'
-        dic['bar'] = 'baz'
+        dic["bar"] = 'baz'
         # => TypeError
     """
     if self:
         self_id = self.arg
 
     node_name = node.__class__.__name__
-    if node_name in {'Constant', 'Index', 'Slice', 'Subscript'}:
+    if node_name in ('Index', 'Num', 'Slice', 'Str', 'Subscript'):
         raise TypeError('%r does not create new variable' % node)
     if node_name == 'Name':
-        if self is None or node.id == self_id:  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-            return [node.id]  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+        if self is None or node.id == self_id:  # type: ignore
+            return [node.id]  # type: ignore
         else:
             raise TypeError('The assignment %r is not instance variable' % node)
-    elif node_name in {'Tuple', 'List'}:
+    elif node_name in ('Tuple', 'List'):
         members = []
-        for elt in node.elts:  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-            with contextlib.suppress(TypeError):
+        for elt in node.elts:  # type: ignore
+            try:
                 members.extend(get_lvar_names(elt, self))
-
+            except TypeError:
+                pass
         return members
     elif node_name == 'Attribute':
         if (
-            node.value.__class__.__name__ == 'Name'  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-            and self
-            and node.value.id == self_id  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+            node.value.__class__.__name__ == 'Name' and  # type: ignore[attr-defined]
+            self and node.value.id == self_id  # type: ignore[attr-defined]
         ):
             # instance variable
-            return ['%s' % get_lvar_names(node.attr, self)[0]]  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+            return ["%s" % get_lvar_names(node.attr, self)[0]]  # type: ignore
         else:
             raise TypeError('The assignment %r is not instance variable' % node)
     elif node_name == 'str':
-        return [node]  # type: ignore[list-item]  # ty: ignore[invalid-return-type]
+        return [node]  # type: ignore
     elif node_name == 'Starred':
-        return get_lvar_names(node.value, self)  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+        return get_lvar_names(node.value, self)  # type: ignore
     else:
         raise NotImplementedError('Unexpected node name %r' % node_name)
 
 
 def dedent_docstring(s: str) -> str:
     """Remove common leading indentation from docstring."""
-
     def dummy() -> None:
         # dummy function to mock `inspect.getdoc`.
         pass
@@ -97,29 +85,23 @@ def dedent_docstring(s: str) -> str:
     dummy.__doc__ = s
     docstring = inspect.getdoc(dummy)
     if docstring:
-        return docstring.lstrip('\r\n').rstrip('\r\n')
+        return docstring.lstrip("\r\n").rstrip("\r\n")
     else:
-        return ''
+        return ""
 
 
 class Token:
     """Better token wrapper for tokenize module."""
 
-    def __init__(
-        self,
-        kind: int,
-        value: Any,
-        start: tuple[int, int],
-        end: tuple[int, int],
-        source: str,
-    ) -> None:
+    def __init__(self, kind: int, value: Any, start: tuple[int, int], end: tuple[int, int],
+                 source: str) -> None:
         self.kind = kind
         self.value = value
         self.start = start
         self.end = end
         self.source = source
 
-    def __eq__(self, other: object) -> bool:
+    def __eq__(self, other: Any) -> bool:
         if isinstance(other, int):
             return self.kind == other
         elif isinstance(other, str):
@@ -130,9 +112,6 @@ class Token:
             return False
         else:
             raise ValueError('Unknown value: %r' % other)
-
-    def __hash__(self) -> int:
-        return hash((self.kind, self.value, self.start, self.end, self.source))
 
     def match(self, *conditions: Any) -> bool:
         return any(self == candidate for candidate in conditions)
@@ -210,7 +189,7 @@ class AfterCommentParser(TokenProcessor):
                 tokens += self.fetch_until([OP, ']'])
             elif current == INDENT:
                 tokens += self.fetch_until(DEDENT)
-            elif current == [OP, ';']:  # ruff: ignore[if-with-same-arms]
+            elif current == [OP, ';']:  # NoQA: SIM114
                 break
             elif current and current.kind not in {OP, NAME, NUMBER, STRING}:
                 break
@@ -220,9 +199,7 @@ class AfterCommentParser(TokenProcessor):
     def parse(self) -> None:
         """Parse the code and obtain comment after assignment."""
         # skip lvalue (or whole of AnnAssign)
-        while (tok := self.fetch_token()) and not tok.match(
-            [OP, '='], NEWLINE, COMMENT
-        ):
+        while (tok := self.fetch_token()) and not tok.match([OP, '='], NEWLINE, COMMENT):
             assert tok
         assert tok is not None
 
@@ -252,56 +229,58 @@ class VariableCommentPicker(ast.NodeVisitor):
         self.deforders: dict[str, int] = {}
         self.finals: list[str] = []
         self.overloads: dict[str, list[Signature]] = {}
-        self.typing_mods: set[str] = set()
-        self.typing_final_names: set[str] = set()
-        self.typing_overload_names: set[str] = set()
+        self.typing: str | None = None
+        self.typing_final: str | None = None
+        self.typing_overload: str | None = None
         super().__init__()
 
     def get_qualname_for(self, name: str) -> list[str] | None:
         """Get qualified name for given object as a list of string(s)."""
         if self.current_function:
-            if self.current_classes and self.context[-1] == '__init__':
+            if self.current_classes and self.context[-1] == "__init__":
                 # store variable comments inside __init__ method of classes
-                return [*self.context[:-1], name]
+                return self.context[:-1] + [name]
             else:
                 return None
         else:
-            return [*self.context, name]
+            return self.context + [name]
 
     def add_entry(self, name: str) -> None:
         qualname = self.get_qualname_for(name)
         if qualname:
-            self.deforders['.'.join(qualname)] = next(self.counter)
+            self.deforders[".".join(qualname)] = next(self.counter)
 
     def add_final_entry(self, name: str) -> None:
         qualname = self.get_qualname_for(name)
         if qualname:
-            self.finals.append('.'.join(qualname))
+            self.finals.append(".".join(qualname))
 
     def add_overload_entry(self, func: ast.FunctionDef) -> None:
         # avoid circular import problem
         from sphinx.util.inspect import signature_from_ast
-
         qualname = self.get_qualname_for(func.name)
         if qualname:
-            overloads = self.overloads.setdefault('.'.join(qualname), [])
+            overloads = self.overloads.setdefault(".".join(qualname), [])
             overloads.append(signature_from_ast(func))
 
     def add_variable_comment(self, name: str, comment: str) -> None:
         qualname = self.get_qualname_for(name)
         if qualname:
-            basename = '.'.join(qualname[:-1])
-            self.comments[basename, name] = comment
+            basename = ".".join(qualname[:-1])
+            self.comments[(basename, name)] = comment
 
     def add_variable_annotation(self, name: str, annotation: ast.AST) -> None:
         qualname = self.get_qualname_for(name)
         if qualname:
-            basename = '.'.join(qualname[:-1])
-            self.annotations[basename, name] = ast_unparse(annotation)
+            basename = ".".join(qualname[:-1])
+            self.annotations[(basename, name)] = ast_unparse(annotation)
 
     def is_final(self, decorators: list[ast.expr]) -> bool:
-        final = {f'{modname}.final' for modname in self.typing_mods}
-        final |= self.typing_final_names
+        final = []
+        if self.typing:
+            final.append('%s.final' % self.typing)
+        if self.typing_final:
+            final.append(self.typing_final)
 
         for decorator in decorators:
             try:
@@ -313,8 +292,11 @@ class VariableCommentPicker(ast.NodeVisitor):
         return False
 
     def is_overload(self, decorators: list[ast.expr]) -> bool:
-        overload = {f'{modname}.overload' for modname in self.typing_mods}
-        overload |= self.typing_overload_names
+        overload = []
+        if self.typing:
+            overload.append('%s.overload' % self.typing)
+        if self.typing_overload:
+            overload.append(self.typing_overload)
 
         for decorator in decorators:
             try:
@@ -337,14 +319,39 @@ class VariableCommentPicker(ast.NodeVisitor):
         """Returns specified line."""
         return self.buffers[lineno - 1]
 
-    def _handle_assignment(self, node: ast.Assign | ast.AnnAssign) -> None:
+    def visit(self, node: ast.AST) -> None:
+        """Updates self.previous to the given node."""
+        super().visit(node)
+        self.previous = node
+
+    def visit_Import(self, node: ast.Import) -> None:
+        """Handles Import node and record the order of definitions."""
+        for name in node.names:
+            self.add_entry(name.asname or name.name)
+
+            if name.name == 'typing':
+                self.typing = name.asname or name.name
+            elif name.name == 'typing.final':
+                self.typing_final = name.asname or name.name
+            elif name.name == 'typing.overload':
+                self.typing_overload = name.asname or name.name
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        """Handles Import node and record the order of definitions."""
+        for name in node.names:
+            self.add_entry(name.asname or name.name)
+
+            if node.module == 'typing' and name.name == 'final':
+                self.typing_final = name.asname or name.name
+            elif node.module == 'typing' and name.name == 'overload':
+                self.typing_overload = name.asname or name.name
+
+    def visit_Assign(self, node: ast.Assign) -> None:
         """Handles Assign node and pick up a variable comment."""
         try:
             targets = get_assign_targets(node)
-            varnames: list[str] = functools.reduce(
-                operator.iadd,
-                [get_lvar_names(t, self=self.get_self()) for t in targets],
-                [],
+            varnames: list[str] = sum(
+                [get_lvar_names(t, self=self.get_self()) for t in targets], [],
             )
             current_line = self.get_line(node.lineno)
         except TypeError:
@@ -356,31 +363,20 @@ class VariableCommentPicker(ast.NodeVisitor):
                 self.add_variable_annotation(varname, node.annotation)
         elif hasattr(node, 'type_comment') and node.type_comment:
             for varname in varnames:
-                self.add_variable_annotation(varname, node.type_comment)  # type: ignore[arg-type]
-        self._collect_doc_comment(node, varnames, current_line)
+                self.add_variable_annotation(varname, node.type_comment)  # type: ignore
 
-    def _collect_doc_comment(
-        self,
-        node: AssignmentLike,
-        varnames: list[str],
-        current_line: str,
-    ) -> None:
         # check comments after assignment
-        parser = AfterCommentParser([
-            current_line[node.col_offset :],
-            *self.buffers[node.lineno :],
-        ])
+        parser = AfterCommentParser([current_line[node.col_offset:]] +
+                                    self.buffers[node.lineno:])
         parser.parse()
         if parser.comment and comment_re.match(parser.comment):
             for varname in varnames:
-                self.add_variable_comment(
-                    varname, comment_re.sub('\\1', parser.comment)
-                )
+                self.add_variable_comment(varname, comment_re.sub('\\1', parser.comment))
                 self.add_entry(varname)
             return
 
         # check comments before assignment
-        if indent_re.match(current_line[: node.col_offset]):
+        if indent_re.match(current_line[:node.col_offset]):
             comment_lines = []
             for i in range(node.lineno - 1):
                 before_line = self.get_line(node.lineno - 1 - i)
@@ -400,58 +396,22 @@ class VariableCommentPicker(ast.NodeVisitor):
         for varname in varnames:
             self.add_entry(varname)
 
-    def visit(self, node: ast.AST) -> None:
-        """Updates self.previous to the given node."""
-        super().visit(node)
-        self.previous = node
-
-    def visit_Import(self, node: ast.Import) -> None:
-        """Handles Import node and record the order of definitions."""
-        for name in node.names:
-            self.add_entry(name.asname or name.name)
-
-            if name.name in {'typing', 'typing_extensions'}:
-                self.typing_mods.add(name.asname or name.name)
-            elif name.name in {'typing.final', 'typing_extensions.final'}:
-                self.typing_final_names.add(name.asname or name.name)
-            elif name.name in {'typing.overload', 'typing_extensions.overload'}:
-                self.typing_overload_names.add(name.asname or name.name)
-
-    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        """Handles Import node and record the order of definitions."""
-        for name in node.names:
-            self.add_entry(name.asname or name.name)
-
-            if node.module not in {'typing', 'typing_extensions'}:
-                continue
-            if name.name == 'final':
-                self.typing_final_names.add(name.asname or name.name)
-            elif name.name == 'overload':
-                self.typing_overload_names.add(name.asname or name.name)
-
-    def visit_Assign(self, node: ast.Assign) -> None:
-        """Handles Assign node and pick up a variable comment."""
-        self._handle_assignment(node)
-
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         """Handles AnnAssign node and pick up a variable comment."""
-        self._handle_assignment(node)
+        self.visit_Assign(node)  # type: ignore
 
     def visit_Expr(self, node: ast.Expr) -> None:
         """Handles Expr node and pick up a comment if string."""
-        if (
-            isinstance(self.previous, AssignmentLikeType)
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        ):
+        if (isinstance(self.previous, (ast.Assign, ast.AnnAssign)) and
+                isinstance(node.value, ast.Str)):
             try:
                 targets = get_assign_targets(self.previous)
                 varnames = get_lvar_names(targets[0], self.get_self())
                 for varname in varnames:
-                    if isinstance(node.value.value, str):
-                        docstring = node.value.value
+                    if isinstance(node.value.s, str):
+                        docstring = node.value.s
                     else:
-                        docstring = node.value.value.decode(self.encoding or 'utf-8')
+                        docstring = node.value.s.decode(self.encoding or 'utf-8')
 
                     self.add_variable_comment(varname, dedent_docstring(docstring))
                     self.add_entry(varname)
@@ -484,8 +444,7 @@ class VariableCommentPicker(ast.NodeVisitor):
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Handles FunctionDef node and set context."""
         if self.current_function is None:
-            # should be called before setting self.current_function
-            self.add_entry(node.name)
+            self.add_entry(node.name)  # should be called before setting self.current_function
             if self.is_final(node.decorator_list):
                 self.add_final_entry(node.name)
             if self.is_overload(node.decorator_list):
@@ -499,16 +458,7 @@ class VariableCommentPicker(ast.NodeVisitor):
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         """Handles AsyncFunctionDef node and set context."""
-        self.visit_FunctionDef(node)  # type: ignore[arg-type]
-
-    def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
-        """Handles TypeAlias node and picks up a variable comment.
-
-        .. note:: TypeAlias node refers to `type Foo = Bar` (PEP 695) assignment,
-                  NOT `Foo: TypeAlias = Bar` (PEP 613).
-        """
-        current_line = self.get_line(node.lineno)
-        self._collect_doc_comment(node, [node.name.id], current_line)
+        self.visit_FunctionDef(node)  # type: ignore
 
 
 class DefinitionFinder(TokenProcessor):
@@ -525,7 +475,7 @@ class DefinitionFinder(TokenProcessor):
 
     def add_definition(self, name: str, entry: tuple[str, int, int]) -> None:
         """Add a location of definition."""
-        if self.indents and self.indents[-1][0] == entry[0] == 'def':
+        if self.indents and self.indents[-1][0] == 'def' and entry[0] == 'def':
             # ignore definition of inner function
             pass
         else:
@@ -539,10 +489,8 @@ class DefinitionFinder(TokenProcessor):
                 break
             if token == COMMENT:
                 pass
-            elif token == [OP, '@'] and (
-                self.previous is None
-                or self.previous.match(NEWLINE, NL, INDENT, DEDENT)
-            ):
+            elif token == [OP, '@'] and (self.previous is None or
+                                         self.previous.match(NEWLINE, NL, INDENT, DEDENT)):
                 if self.decorator is None:
                     self.decorator = token
             elif token.match([NAME, 'class']):
@@ -557,22 +505,23 @@ class DefinitionFinder(TokenProcessor):
     def parse_definition(self, typ: str) -> None:
         """Parse AST of definition."""
         name = self.fetch_token()
-        self.context.append(name.value)  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+        self.context.append(name.value)  # type: ignore[union-attr]
         funcname = '.'.join(self.context)
 
         if self.decorator:
             start_pos = self.decorator.start[0]
             self.decorator = None
         else:
-            start_pos = name.start[0]  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+            start_pos = name.start[0]  # type: ignore[union-attr]
 
         self.fetch_until([OP, ':'])
-        if self.fetch_token().match(COMMENT, NEWLINE):  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+        if self.fetch_token().match(COMMENT, NEWLINE):  # type: ignore[union-attr]
             self.fetch_until(INDENT)
             self.indents.append((typ, funcname, start_pos))
         else:
             # one-liner
-            self.add_definition(funcname, (typ, start_pos, name.end[0]))  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+            self.add_definition(funcname,
+                                (typ, start_pos, name.end[0]))  # type: ignore[union-attr]
             self.context.pop()
 
     def finalize_block(self) -> None:
@@ -580,7 +529,7 @@ class DefinitionFinder(TokenProcessor):
         definition = self.indents.pop()
         if definition[0] != 'other':
             typ, funcname, start_pos = definition
-            end_pos = self.current.end[0] - 1  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
+            end_pos = self.current.end[0] - 1  # type: ignore[union-attr]
             while emptyline_re.match(self.get_line(end_pos)):
                 end_pos -= 1
 

@@ -1,9 +1,9 @@
-Command-line tools
+Command-Line Tools
 ==================
 
 These are the applications provided as part of Sphinx.
 
-Core applications
+Core Applications
 -----------------
 
 .. toctree::
@@ -12,7 +12,7 @@ Core applications
    sphinx-quickstart
    sphinx-build
 
-Additional applications
+Additional Applications
 -----------------------
 
 .. toctree::

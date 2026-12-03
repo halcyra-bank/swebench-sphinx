@@ -2,21 +2,13 @@ class Foo:
     pass
 
 
-class DocHere(Foo):
+class Bar(Foo):
     pass
 
 
-class DocSubDir1(DocHere):
+class Baz(Bar):
     pass
 
 
-class DocSubDir2(DocSubDir1):
-    pass
-
-
-class DocMainLevel(Foo):
-    pass
-
-
-class Alice(object):  # ruff: ignore[useless-object-inheritance]
+class Qux(Foo):
     pass
