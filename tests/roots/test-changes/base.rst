@@ -1,38 +1,20 @@
 Version markup
 --------------
 
-.. version-added:: 0.6
+.. versionadded:: 0.6
    Some funny **stuff**.
 
-.. version-changed:: 0.6
+.. versionchanged:: 0.6
    Even more funny stuff.
 
-.. version-deprecated:: 0.6
+.. deprecated:: 0.6
    Boring stuff.
 
-.. version-removed:: 0.6
-   Goodbye boring stuff.
+.. versionadded:: 1.2
 
-.. version-added:: 1.2
+   First paragraph of versionadded.
 
-   First paragraph of version-added.
+.. versionchanged:: 1.2
+   First paragraph of versionchanged.
 
-.. version-changed:: 1.2
-   First paragraph of version-changed.
-
-   Second paragraph of version-changed.
-
-.. version-deprecated:: 1.3
-   First paragraph of version-deprecated.
-
-.. version-added:: 0.6
-   Deprecated alias
-
-.. version-changed:: 0.6
-   Deprecated alias
-
-.. versionremoved:: 0.6
-   Deprecated alias
-
-.. deprecated:: 0.6
-   Deprecated alias
+   Second paragraph of versionchanged.

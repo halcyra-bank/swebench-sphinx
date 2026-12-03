@@ -1,8 +1,10 @@
-"""Test with nested classes."""
+"""
+    Test with nested classes.
+"""
 
 
-class A:
-    class B:  # ruff: ignore[undocumented-public-nested-class]
+class A(object):
+    class B(object):
         pass
 
 

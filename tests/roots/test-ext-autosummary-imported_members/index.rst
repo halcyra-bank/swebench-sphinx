@@ -1,5 +1,5 @@
-test-ext-autosummary-imported_members
-=====================================
+test-ext-autosummary-mock_imports
+=================================
 
 .. autosummary::
    :toctree: generated

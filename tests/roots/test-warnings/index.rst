@@ -2,7 +2,7 @@ test-warnings
 =============
 
 .. automodule:: autodoc_fodder
-   :no-index:
+   :noindex:
 
    .. autoclass:: MarkupError
 
@@ -27,7 +27,7 @@ Don't download :download:`this <nonexisting.png>`.
 .. index::
    single:
    pair:
-   seealso:
+   keyword:
 
 .. Invalid code-block
 .. code-block:: c

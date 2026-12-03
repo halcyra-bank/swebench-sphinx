@@ -1,38 +1,39 @@
-"""Glue code for the jinja2 templating engine."""
+"""
+    sphinx.jinja2glue
+    ~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Glue code for the jinja2 templating engine.
 
-import os
-from pathlib import Path
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from os import path
 from pprint import pformat
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator, List, Tuple, Union
 
 from jinja2 import BaseLoader, FileSystemLoader, TemplateNotFound
+from jinja2.environment import Environment
 from jinja2.sandbox import SandboxedEnvironment
-from jinja2.utils import open_if_exists, pass_context
+from jinja2.utils import open_if_exists
 
 from sphinx.application import TemplateBridge
+from sphinx.theming import Theme
 from sphinx.util import logging
-from sphinx.util._pathlib import _StrPath
-from sphinx.util.osutil import _last_modified_time
+from sphinx.util.osutil import mtimes_of_files
+
+try:
+    from jinja2.utils import pass_context
+except ImportError:
+    from jinja2 import contextfunction as pass_context
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
-    from typing import Any
-
-    from jinja2.environment import Environment
-
     from sphinx.builders import Builder
-    from sphinx.environment.adapters.indexentries import (
-        _RealIndexEntries,
-        _RealIndexEntry,
-    )
-    from sphinx.theming import Theme
 
 
 def _tobool(val: str) -> bool:
     if isinstance(val, str):
-        return val.lower() in {'true', '1', 'yes', 'on'}
+        return val.lower() in ('true', '1', 'yes', 'on')
     return bool(val)
 
 
@@ -43,8 +44,9 @@ def _toint(val: str) -> int:
         return 0
 
 
-def _todim(val: int | str) -> str:
-    """Make val a css dimension. In particular the following transformations
+def _todim(val: Union[int, str]) -> str:
+    """
+    Make val a css dimension. In particular the following transformations
     are performed:
 
     - None -> 'initial' (default CSS value)
@@ -57,13 +59,11 @@ def _todim(val: int | str) -> str:
         return 'initial'
     elif str(val).isdigit():
         return '0' if int(val) == 0 else '%spx' % val
-    return val  # type: ignore[return-value]  # ty: ignore[invalid-return-type]
+    return val  # type: ignore
 
 
-def _slice_index(
-    values: _RealIndexEntries, slices: int
-) -> Iterator[list[_RealIndexEntry]]:
-    seq = values.copy()
+def _slice_index(values: List, slices: int) -> Iterator[List]:
+    seq = list(values)
     length = 0
     for value in values:
         length += 1 + len(value[1][1])  # count includes subitems
@@ -103,81 +103,62 @@ class idgen:
     def __next__(self) -> int:
         self.id += 1
         return self.id
-
     next = __next__  # Python 2/Jinja compatibility
 
 
 @pass_context
-def warning(context: dict[str, Any], message: str, *args: Any, **kwargs: Any) -> str:
+def warning(context: Dict, message: str, *args: Any, **kwargs: Any) -> str:
     if 'pagename' in context:
         filename = context.get('pagename') + context.get('file_suffix', '')
-        message = f'in rendering {filename}: {message}'
+        message = 'in rendering %s: %s' % (filename, message)
     logger = logging.getLogger('sphinx.themes')
     logger.warning(message, *args, **kwargs)
     return ''  # return empty string not to output any values
 
 
 class SphinxFileSystemLoader(FileSystemLoader):
-    """FileSystemLoader subclass that is not so strict about '..'  entries in
+    """
+    FileSystemLoader subclass that is not so strict about '..'  entries in
     template names.
     """
 
-    def get_source(
-        self, environment: Environment, template: str
-    ) -> tuple[str, str, Callable[[], bool]]:
-        if template.endswith('.jinja'):
-            legacy_suffix = '_t'
-            legacy_template = template.removesuffix('.jinja') + legacy_suffix
-        else:
-            legacy_template = None
+    def get_source(self, environment: Environment, template: str) -> Tuple[str, str, Callable]:
+        for searchpath in self.searchpath:
+            filename = path.join(searchpath, template)
+            f = open_if_exists(filename)
+            if f is None:
+                continue
+            with f:
+                contents = f.read().decode(self.encoding)
 
-        for search_path in map(Path, self.searchpath):
-            filename = search_path / template
-            f = open_if_exists(str(filename))
-            if f is not None:
-                break
-            if legacy_template is not None:
-                filename = search_path / legacy_template
-                f = open_if_exists(str(filename))
-                if f is not None:
-                    break
-        else:
-            raise TemplateNotFound(template)
+            mtime = path.getmtime(filename)
 
-        with f:
-            contents = f.read().decode(self.encoding)
-
-        mtime = _last_modified_time(filename)
-
-        def uptodate() -> bool:
-            try:
-                return _last_modified_time(filename) == mtime
-            except OSError:
-                return False
-
-        return contents, str(filename), uptodate
+            def uptodate() -> bool:
+                try:
+                    return path.getmtime(filename) == mtime
+                except OSError:
+                    return False
+            return contents, filename, uptodate
+        raise TemplateNotFound(template)
 
 
 class BuiltinTemplateLoader(TemplateBridge, BaseLoader):
-    """Interfaces the rendering environment of jinja2 for use in Sphinx."""
+    """
+    Interfaces the rendering environment of jinja2 for use in Sphinx.
+    """
 
     # TemplateBridge interface
 
-    def init(
-        self,
-        builder: Builder,
-        theme: Theme | None = None,
-        dirs: list[str] | None = None,
-    ) -> None:
+    def init(self, builder: "Builder", theme: Theme = None, dirs: List[str] = None) -> None:
         # create a chain of paths to search
         if theme:
             # the theme's own dir and its bases' dirs
             pathchain = theme.get_theme_dirs()
             # the loader dirs: pathchain + the parent directories for all themes
-            loaderchain = pathchain + [p.parent for p in pathchain]
+            loaderchain = pathchain + [path.join(p, '..') for p in pathchain]
         elif dirs:
-            pathchain = list(map(_StrPath, dirs))
-            loaderchain = list(map(_StrPath, dirs))
+            pathchain = list(dirs)
+            loaderchain = list(dirs)
         else:
             pathchain = []
             loaderchain = []
@@ -185,9 +166,8 @@ class BuiltinTemplateLoader(TemplateBridge, BaseLoader):
         # prepend explicit template paths
         self.templatepathlen = len(builder.config.templates_path)
         if builder.config.templates_path:
-            cfg_templates_path = [
-                builder.confdir / tp for tp in builder.config.templates_path
-            ]
+            cfg_templates_path = [path.join(builder.confdir, tp)
+                                  for tp in builder.config.templates_path]
             pathchain[0:0] = cfg_templates_path
             loaderchain[0:0] = cfg_templates_path
 
@@ -197,56 +177,41 @@ class BuiltinTemplateLoader(TemplateBridge, BaseLoader):
         # make the paths into loaders
         self.loaders = [SphinxFileSystemLoader(x) for x in loaderchain]
 
-        use_i18n = builder._translator is not None
+        use_i18n = builder.app.translator is not None
         extensions = ['jinja2.ext.i18n'] if use_i18n else []
-        self.environment = SandboxedEnvironment(loader=self, extensions=extensions)
+        self.environment = SandboxedEnvironment(loader=self,
+                                                extensions=extensions)
         self.environment.filters['tobool'] = _tobool
         self.environment.filters['toint'] = _toint
         self.environment.filters['todim'] = _todim
         self.environment.filters['slice_index'] = _slice_index
-        self.environment.globals['debug'] = pass_context(pformat)  # pyrefly: ignore[unsupported-operation]
+        self.environment.globals['debug'] = pass_context(pformat)
         self.environment.globals['warning'] = warning
-        self.environment.globals['accesskey'] = pass_context(accesskey)  # pyrefly: ignore[unsupported-operation]
-        self.environment.globals['idgen'] = idgen  # pyrefly: ignore[unsupported-operation]
+        self.environment.globals['accesskey'] = pass_context(accesskey)
+        self.environment.globals['idgen'] = idgen
         if use_i18n:
-            # ``install_gettext_translations`` is injected by the ``jinja2.ext.i18n`` extension
-            self.environment.install_gettext_translations(builder._translator)  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+            self.environment.install_gettext_translations(builder.app.translator)
 
-    def render(self, template: str, context: dict[str, Any]) -> str:  # type: ignore[override]
+    def render(self, template: str, context: Dict) -> str:  # type: ignore
         return self.environment.get_template(template).render(context)
 
-    def render_string(self, source: str, context: dict[str, Any]) -> str:
+    def render_string(self, source: str, context: Dict) -> str:
         return self.environment.from_string(source).render(context)
 
     def newest_template_mtime(self) -> float:
-        return self._newest_template_mtime_name()[0]
-
-    def newest_template_name(self) -> str:
-        return self._newest_template_mtime_name()[1]
-
-    def _newest_template_mtime_name(self) -> tuple[float, str]:
-        return max(
-            (Path(root, sfile).stat().st_mtime_ns / 10**9, sfile)
-            for dirname in self.pathchain
-            for root, _dirs, files in os.walk(dirname)
-            for sfile in files
-            if sfile.endswith('.html')
-        )
+        return max(mtimes_of_files(self.pathchain, '.html'))
 
     # Loader interface
 
-    def get_source(
-        self, environment: Environment, template: str
-    ) -> tuple[str, str, Callable[[], bool]]:
+    def get_source(self, environment: Environment, template: str) -> Tuple[str, str, Callable]:
         loaders = self.loaders
         # exclamation mark starts search from theme
         if template.startswith('!'):
-            loaders = loaders[self.templatepathlen :]
+            loaders = loaders[self.templatepathlen:]
             template = template[1:]
         for loader in loaders:
             try:
                 return loader.get_source(environment, template)
             except TemplateNotFound:
                 pass
-        msg = f'{template!r} not found in {self.environment.loader.pathchain}'  # type: ignore[union-attr]  # ty: ignore[unresolved-attribute]
-        raise TemplateNotFound(msg)
+        raise TemplateNotFound(template)

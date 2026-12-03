@@ -29,11 +29,7 @@ CONTENTS
    raw
    refs
    section
-   translation_progress
    topic
-   markup
-   backslashes
-   refs_reordered
 
 .. toctree::
    :maxdepth: 2

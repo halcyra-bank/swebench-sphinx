@@ -1,4 +1,4 @@
-.. highlight:: rst
+.. highlight:: rest
 
 :mod:`sphinx.ext.autosummary` -- Generate autodoc summaries
 ===========================================================
@@ -7,9 +7,6 @@
    :synopsis: Generate autodoc summaries
 
 .. versionadded:: 0.6
-
-.. role:: code-py(code)
-   :language: Python
 
 This extension generates function/method/attribute summary lists, similar to
 those output e.g. by Epydoc and other API doc generation tools.  This is
@@ -51,35 +48,23 @@ The :mod:`sphinx.ext.autosummary` extension does this in two parts:
 
    produces a table like this:
 
-   .. currentmodule:: sphinx
+       .. currentmodule:: sphinx
 
-   .. autosummary::
+       .. autosummary::
 
-      environment.BuildEnvironment
-      util.relative_uri
+          environment.BuildEnvironment
+          util.relative_uri
 
-   .. currentmodule:: sphinx.ext.autosummary
+       .. currentmodule:: sphinx.ext.autosummary
 
    Autosummary preprocesses the docstrings and signatures with the same
    :event:`autodoc-process-docstring` and :event:`autodoc-process-signature`
    hooks as :mod:`~sphinx.ext.autodoc`.
 
-   .. rubric:: Options
+   **Options**
 
-   .. rst:directive:option:: class: class names
-      :type: a list of class names, separated by spaces
-
-      Assign `class attributes`_ to the table.
-      This is a :dudir:`common option <common-options>`.
-
-      .. _class attributes: https://docutils.sourceforge.io/docs/ref/doctree.html#classes
-
-      .. versionadded:: 8.2
-
-   .. rst:directive:option:: toctree: optional directory name
-
-      If you want the :rst:dir:`autosummary` table to also serve as a
-      :rst:dir:`toctree` entry, use the ``toctree`` option, for example::
+   * If you want the :rst:dir:`autosummary` table to also serve as a
+     :rst:dir:`toctree` entry, use the ``toctree`` option, for example::
 
          .. autosummary::
             :toctree: DIRNAME
@@ -87,75 +72,52 @@ The :mod:`sphinx.ext.autosummary` extension does this in two parts:
             sphinx.environment.BuildEnvironment
             sphinx.util.relative_uri
 
-      The ``toctree`` option also signals to the :program:`sphinx-autogen` script
-      that stub pages should be generated for the entries listed in this
-      directive.  The option accepts a directory name as an argument;
-      :program:`sphinx-autogen` will by default place its output in this
-      directory. If no argument is given, output is placed in the same directory
-      as the file that contains the directive.
+     The ``toctree`` option also signals to the :program:`sphinx-autogen` script
+     that stub pages should be generated for the entries listed in this
+     directive.  The option accepts a directory name as an argument;
+     :program:`sphinx-autogen` will by default place its output in this
+     directory. If no argument is given, output is placed in the same directory
+     as the file that contains the directive.
 
-      .. versionadded:: 0.6
+     You can also use ``caption`` option to give a caption to the toctree.
 
-   .. rst:directive:option:: caption: caption of ToC
+     .. versionadded:: 3.1
 
-      Add a caption to the toctree.
+        caption option added.
 
-      .. versionadded:: 3.1
+   * If you don't want the :rst:dir:`autosummary` to show function signatures in
+     the listing, include the ``nosignatures`` option::
 
-   .. rst:directive:option:: signatures: format
+         .. autosummary::
+            :nosignatures:
 
-      How to display signatures. Valid values are
+            sphinx.environment.BuildEnvironment
+            sphinx.util.relative_uri
 
-      - ``long`` (*default*): use a long signature. This is still cut off so that name
-        plus signature do not exceed a certain length.
-      - ``short``: Function and class signatures are displayed as ``(…)`` if they have
-        arguments and as ``()`` if they don't have arguments.
-      - ``none``: do not show signatures.
-
-      .. versionadded:: 8.2
-
-   .. rst:directive:option:: nosignatures
-
-      Do not show function signatures in the summary.
-
-      This is equivalent to ``:signatures: none``.
-
-      .. versionadded:: 0.6
-
-      .. versionchanged:: 8.2
-
-         The directive option is superseded by the more general ``:signatures: none``.
-
-         It will be deprecated and removed
-         in a future version of Sphinx.
-
-   .. rst:directive:option:: template: filename
-
-      Specify a custom template for rendering the summary.
-      For example, ::
+   * You can specify a custom template with the ``template`` option.
+     For example, ::
 
          .. autosummary::
             :template: mytemplate.rst
 
             sphinx.environment.BuildEnvironment
 
-      would use the template :file:`mytemplate.rst` in your
-      :confval:`templates_path` to generate the pages for all entries
-      listed. See `Customizing templates`_ below.
+     would use the template :file:`mytemplate.rst` in your
+     :confval:`templates_path` to generate the pages for all entries
+     listed. See `Customizing templates`_ below.
 
-      .. versionadded:: 1.0
+     .. versionadded:: 1.0
 
-   .. rst:directive:option:: recursive
-
-      Generate documents for modules and sub-packages recursively.
-      For example, ::
+   * You can specify the ``recursive`` option to generate documents for
+     modules and sub-packages recursively.  It defaults to disabled.
+     For example, ::
 
          .. autosummary::
             :recursive:
 
             sphinx.environment.BuildEnvironment
 
-      .. versionadded:: 3.1
+     .. versionadded:: 3.1
 
 
 :program:`sphinx-autogen` -- generate autodoc stub pages
@@ -192,8 +154,6 @@ If you do not want to create stub pages with :program:`sphinx-autogen`, you can
 also use these config values:
 
 .. confval:: autosummary_context
-   :type: :code-py:`dict[str, Any]`
-   :default: :code-py:`{}`
 
    A dictionary of values to pass into the template engine's context for
    autosummary stubs files.
@@ -201,11 +161,9 @@ also use these config values:
    .. versionadded:: 3.1
 
 .. confval:: autosummary_generate
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    Boolean indicating whether to scan all found documents for autosummary
-   directives, and to generate stub pages for each.
+   directives, and to generate stub pages for each. It is enabled by default.
 
    Can also be a list of documents for which stub pages should be generated.
 
@@ -222,55 +180,28 @@ also use these config values:
       Enabled by default.
 
 .. confval:: autosummary_generate_overwrite
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
 
    If true, autosummary overwrites existing files by generated stub pages.
+   Defaults to true (enabled).
 
    .. versionadded:: 3.0
 
 .. confval:: autosummary_mock_imports
-   :type: :code-py:`list[str]`
-   :default: :code-py:`[]`
 
-   This value contains a list of modules to be mocked up.
-   See :confval:`autodoc_mock_imports` for more details.
-   It defaults to :confval:`autodoc_mock_imports`.
+   This value contains a list of modules to be mocked up.  See
+   :confval:`autodoc_mock_imports` for more details.  It defaults to
+   :confval:`autodoc_mock_imports`.
 
    .. versionadded:: 2.0
 
 .. confval:: autosummary_imported_members
-   :type: :code-py:`bool`
-   :default: :code-py:`False`
 
    A boolean flag indicating whether to document classes and functions imported
-   in modules.
+   in modules. Default is ``False``
 
    .. versionadded:: 2.1
 
-   .. versionchanged:: 4.4
-
-      If ``autosummary_ignore_module_all`` is ``False``, this configuration
-      value is ignored for members listed in ``__all__``.
-
-.. confval:: autosummary_ignore_module_all
-   :type: :code-py:`bool`
-   :default: :code-py:`True`
-
-   If ``False`` and a module has the ``__all__`` attribute set, autosummary
-   documents every member listed in ``__all__`` and no others.
-
-   Note that if an imported member is listed in ``__all__``, it will be
-   documented regardless of the value of ``autosummary_imported_members``. To
-   match the behaviour of ``from module import *``, set
-   ``autosummary_ignore_module_all`` to False and
-   ``autosummary_imported_members`` to True.
-
-   .. versionadded:: 4.4
-
 .. confval:: autosummary_filename_map
-   :type: :code-py:`dict[str, str]`
-   :default: :code-py:`{}`
 
    A dict mapping object names to filenames. This is necessary to avoid
    filename conflicts where multiple objects have names that are
@@ -279,7 +210,6 @@ also use these config values:
 
    .. versionadded:: 3.2
 
-.. _autosummary-customizing-templates:
 
 Customizing templates
 ---------------------
@@ -305,7 +235,7 @@ Autosummary uses the following Jinja template files:
 - :file:`autosummary/attribute.rst` -- template for class attributes
 - :file:`autosummary/method.rst` -- template for class methods
 
-The following variables are available in the templates:
+The following variables available in the templates:
 
 .. currentmodule:: None
 
@@ -320,12 +250,6 @@ The following variables are available in the templates:
 .. data:: fullname
 
    Full name of the documented object, including module and class parts.
-
-.. data:: objtype
-
-   Type of the documented object, one of ``"module"``, ``"function"``,
-   ``"class"``, ``"method"``, ``"attribute"``, ``"data"``, ``"object"``,
-   ``"exception"``, ``"newvarattribute"``, ``"newtypedata"``, ``"property"``.
 
 .. data:: module
 
@@ -356,7 +280,7 @@ The following variables are available in the templates:
 .. data:: functions
 
    List containing names of "public" functions in the module.  Here, "public"
-   means that the name does not start with an underscore. Only available
+   here means that the name does not start with an underscore. Only available
    for modules.
 
 .. data:: classes
@@ -379,9 +303,9 @@ The following variables are available in the templates:
    List containing names of "public" attributes in the class/module.  Only
    available for classes and modules.
 
-   .. versionchanged:: 3.1
+    .. versionchanged:: 3.1
 
-      Attributes of modules are supported.
+       Attributes of modules are supported.
 
 .. data:: modules
 
@@ -399,7 +323,7 @@ Additionally, the following filters are available
    replaces the builtin Jinja `escape filter`_ that does html-escaping.
 
 .. function:: underline(s, line='=')
-   :no-index:
+   :noindex:
 
    Add a title underline to a piece of text.
 
@@ -411,28 +335,4 @@ the title of a page.
    You can use the :rst:dir:`autosummary` directive in the stub pages.
    Stub pages are generated also based on these directives.
 
-.. _`escape filter`: https://jinja.palletsprojects.com/en/3.0.x/templates/#jinja-filters.escape
-
-Autolink role
--------------
-
-.. rst:role:: autolink
-
-   The ``:autolink:`` role functions as ``:py:obj:`` when the referenced *name*
-   can be resolved to a Python object, and otherwise it becomes simple emphasis.
-
-   There are some known design flaws.
-   For example, in the case of multiple objects having the same name,
-   :rst:role:`!autolink` could resolve to the wrong object.
-   It will fail silently if the referenced object is not found,
-   for example due to a spelling mistake or renaming.
-   This is sometimes unwanted behaviour.
-
-   Some users choose to configure their :confval:`default_role` to ``autolink``
-   for 'smart' referencing using the default interpreted text role (```content```).
-
-   .. seealso::
-
-      :rst:role:`any`
-
-      :rst:role:`py:obj`
+.. _`escape filter`: http://jinja.pocoo.org/docs/2.9/templates/#escape

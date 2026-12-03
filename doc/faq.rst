@@ -30,17 +30,17 @@ How do I...
    ``sidebartoc`` block.
 
 ... write my own extension?
-   See the :ref:`extension-tutorials-index`.
+   See the :doc:`/development/tutorials/index`.
 
 ... convert from my existing docs using MoinMoin markup?
-   The easiest way is to convert to xhtml, then convert `xhtml to reStructuredText`_.
+   The easiest way is to convert to xhtml, then convert `xhtml to reST`_.
    You'll still need to mark up classes and such, but the headings and code
    examples come through cleanly.
 
 For many more extensions and other contributed stuff, see the sphinx-contrib_
 repository.
 
-.. _sphinx-contrib: https://github.com/sphinx-contrib/
+.. _sphinx-contrib: https://bitbucket.org/birkenfeld/sphinx-contrib/
 
 .. _usingwith:
 
@@ -58,13 +58,12 @@ Epydoc
    Epydoc's API docs for a given identifier.
 
 Doxygen
-   Michael Jones has developed a reStructuredText/Sphinx bridge to doxygen
-   called `breathe <https://github.com/breathe-doc/breathe/tree/master>`_.
+   Michael Jones is developing a reST/Sphinx bridge to doxygen called `breathe
+   <https://github.com/michaeljones/breathe/tree/master>`_.
 
 SCons
    Glenn Hutchings has written a SCons build script to build Sphinx
-   documentation; it is hosted here:
-   https://bitbucket-archive.softwareheritage.org/projects/zo/zondo/sphinx-scons.html
+   documentation; it is hosted here: https://bitbucket.org/zondo/sphinx-scons
 
 PyPI
    Jannis Leidel wrote a `setuptools command
@@ -78,9 +77,8 @@ GitHub Pages
    GitHub Pages on building HTML document automatically.
 
 MediaWiki
-   See `sphinx-wiki`_, a project by Kevin Dunn.
-
-   .. _sphinx-wiki: https://bitbucket-archive.softwareheritage.org/projects/ke/kevindunn/sphinx-wiki.html
+   See https://bitbucket.org/kevindunn/sphinx-wiki/wiki/Home, a project by
+   Kevin Dunn.
 
 Google Analytics
    You can use a custom ``layout.html`` template, like this:
@@ -107,7 +105,7 @@ Google Analytics
         (function() {
           var ga = document.createElement('script');
           ga.src = ('https:' == document.location.protocol ?
-                    'https://ssl' : 'https://www') + '.google-analytics.com/ga.js';
+                    'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
           ga.setAttribute('async', 'true');
           document.documentElement.firstChild.appendChild(ga);
         })();
@@ -147,7 +145,7 @@ Google Search
 
 .. _Getting Started: https://docs.readthedocs.io/en/stable/intro/getting-started-with-sphinx.html
 .. _api role: https://git.savannah.gnu.org/cgit/kenozooid.git/tree/doc/extapi.py
-.. _xhtml to reStructuredText: https://docutils.sourceforge.io/sandbox/xhtml2rest/xhtml2rest.py
+.. _xhtml to reST: http://docutils.sourceforge.net/sandbox/xhtml2rest/xhtml2rest.py
 
 
 Sphinx vs. Docutils
@@ -181,10 +179,10 @@ of the *writers* provided by docutils. This allows Sphinx to provide many
 features that would simply not be possible with docutils, such as those
 outlined above.
 
-__ https://docutils.sourceforge.io/
-__ https://docutils.sourceforge.io/docs/dev/hacking.html
-__ https://docutils.sourceforge.io/rst.html
-__ https://docutils.sourceforge.io/docs/user/tools.html
+__ http://docutils.sourceforge.io/
+__ http://docutils.sourceforge.io/docs/dev/hacking.html
+__ http://docutils.sourceforge.io/rst.html
+__ http://docutils.sourceforge.net/docs/user/tools.html
 
 
 .. _epub-faq:
@@ -236,7 +234,7 @@ The following list gives some hints for the creation of epub files:
   for Kindle. You can get ``yourdoc.mobi`` under ``_build/epub`` after the
   following command:
 
-  .. code-block:: console
+  .. code-block:: bash
 
      $ make epub
      $ kindlegen _build/epub/yourdoc.epub
@@ -261,9 +259,7 @@ The following list gives some hints for the creation of epub files:
 
      ``parent.xhtml`` -> ``child.xhtml`` -> ``parent.xhtml``
 
-  If you get the following error, fix your document structure:
-
-  .. code-block:: none
+  If you get the following error, fix your document structure::
 
      Error(prcgen):E24011: TOC section scope is not included in the parent chapter:(title)
      Error(prcgen):E24001: The table of content could not be built.
@@ -300,10 +296,6 @@ appear in the source.  Emacs, on the other-hand, will by default replace
 ``*note:`` with ``see`` and hide the ``target-id``.  For example:
 
     :ref:`texinfo-links`
-
-One can disable generation of the inline references in a document
-with :confval:`texinfo_cross_references`.  That makes
-an info file more readable with stand-alone reader (``info``).
 
 The exact behavior of how Emacs displays references is dependent on the variable
 ``Info-hide-note-references``.  If set to the value of ``hide``, Emacs will hide
@@ -352,3 +344,19 @@ The following notes may be helpful if you want to create Texinfo files:
   scheme ``info``.  For example::
 
      info:Texinfo#makeinfo_options
+
+- Inline markup
+
+  The standard formatting for ``*strong*`` and ``_emphasis_`` can
+  result in ambiguous output when used to markup parameter names and
+  other values.  Since this is a fairly common practice, the default
+  formatting has been changed so that ``emphasis`` and ``strong`` are
+  now displayed like ```literal'``\s.
+
+  The standard formatting can be re-enabled by adding the following to
+  your :file:`conf.py`::
+
+     texinfo_elements = {'preamble': """
+     @definfoenclose strong,*,*
+     @definfoenclose emph,_,_
+     """}

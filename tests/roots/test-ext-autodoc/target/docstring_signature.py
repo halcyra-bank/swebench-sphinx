@@ -4,14 +4,12 @@ class A:
 
 class B:
     """B(foo, bar)"""
-
     def __init__(self):
         """B(foo, bar, baz)"""
 
 
 class C:
     """C(foo, bar)"""
-
     def __new__(cls):
         """C(foo, bar, baz)"""
 
@@ -23,13 +21,11 @@ class D:
 
 class E:
     def __init__(self):
-        r"""E(foo: int, bar: int, baz: int) -> None \
-        E(foo: str, bar: str, baz: str) -> None \
-        E(foo: float, bar: float, baz: float)"""  # ruff: ignore[new-line-after-last-paragraph]
+        """E(foo: int, bar: int, baz: int) -> None \\
+        E(foo: str, bar: str, baz: str) -> None"""
 
 
 class F:
     def __init__(self):
         """F(foo: int, bar: int, baz: int) -> None
-        F(foo: str, bar: str, baz: str) -> None
-        F(foo: float, bar: float, baz: float)"""  # ruff: ignore[new-line-after-last-paragraph]
+        F(foo: str, bar: str, baz: str) -> None"""

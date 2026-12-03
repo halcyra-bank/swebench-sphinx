@@ -1,7 +1,5 @@
 project = 'Sphinx templating <Tests>'
-source_suffix = {
-    '.txt': 'restructuredtext',
-}
+source_suffix = '.txt'
 keep_warnings = True
 templates_path = ['_templates']
 release = version = '2013.120'

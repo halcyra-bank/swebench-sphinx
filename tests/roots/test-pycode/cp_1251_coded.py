@@ -1,4 +1,4 @@
 #!python
 # -*- coding: windows-1251 -*-
 
-X="Ð¥" #:It MUST look like X="Ð¥"
+X="Õ" #:It MUST look like X="Õ"

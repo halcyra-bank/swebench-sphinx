@@ -13,15 +13,6 @@ Domain API
 .. autoclass:: Index
    :members:
 
-.. autoclass:: IndexEntry
-   :members:
-   :member-order: bysource
-
-.. module:: sphinx.directives
-
-.. autoclass:: ObjectDescription
-   :members:
-   :private-members: _toc_entry_name, _object_hierarchy_parts
 
 Python Domain
 -------------
