@@ -946,7 +946,28 @@ def _tokenize_type_spec(spec: str) -> List[str]:
         for item in postprocess(raw_token)
         if item
     )
-    return tokens
+
+    # Merge tokens that are part of generic type parameters (e.g., dict(str, str))
+    # This prevents commas inside parentheses from being treated as delimiters
+    merged_tokens = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        # Check if this token contains an opening parenthesis
+        if '(' in token:
+            # Start merging
+            merged = token
+            i += 1
+            # Keep merging until we find the closing parenthesis
+            while i < len(tokens) and ')' not in merged:
+                merged += tokens[i]
+                i += 1
+            # Add the merged token
+            merged_tokens.append(merged)
+        else:
+            merged_tokens.append(token)
+            i += 1
+    return merged_tokens
 
 
 def _token_type(token: str, location: str = None) -> str:
