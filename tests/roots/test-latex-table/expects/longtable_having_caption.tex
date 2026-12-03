@@ -1,91 +1,57 @@
 \label{\detokenize{longtable:longtable-having-caption}}
 
-\begin{savenotes}
-\sphinxatlongtablestart
-\sphinxthistablewithglobalstyle
-\makeatletter
-  \LTleft \@totalleftmargin plus1fill
-  \LTright\dimexpr\columnwidth-\@totalleftmargin-\linewidth\relax plus1fill
-\makeatother
-\begin{longtable}{|l|l|}
+\begin{savenotes}\sphinxatlongtablestart\begin{longtable}[c]{|l|l|}
 \sphinxthelongtablecaptionisattop
 \caption{caption for longtable\strut}\label{\detokenize{longtable:id1}}\\*[\sphinxlongtablecapskipadjust]
-\sphinxtoprule
-\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
-\sphinxstyletheadfamily \sphinxAtStartPar
+\hline
+\sphinxstyletheadfamily 
+\sphinxAtStartPar
 header1
-\sphinxbeforeendvarwidth
-\end{varwidth}%
-&\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
-\sphinxstyletheadfamily \sphinxAtStartPar
+&\sphinxstyletheadfamily 
+\sphinxAtStartPar
 header2
-\sphinxbeforeendvarwidth
-\end{varwidth}%
 \\
-\sphinxmidrule
+\hline
 \endfirsthead
 
-\multicolumn{2}{c}{\sphinxnorowcolor
-    \makebox[0pt]{\sphinxtablecontinued{\tablename\ \thetable{} \textendash{} continued from previous page}}%
-}\\
-\sphinxtoprule
-\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
-\sphinxstyletheadfamily \sphinxAtStartPar
+\multicolumn{2}{c}%
+{\makebox[0pt]{\sphinxtablecontinued{\tablename\ \thetable{} \textendash{} continued from previous page}}}\\
+\hline
+\sphinxstyletheadfamily 
+\sphinxAtStartPar
 header1
-\sphinxbeforeendvarwidth
-\end{varwidth}%
-&\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
-\sphinxstyletheadfamily \sphinxAtStartPar
+&\sphinxstyletheadfamily 
+\sphinxAtStartPar
 header2
-\sphinxbeforeendvarwidth
-\end{varwidth}%
 \\
-\sphinxmidrule
+\hline
 \endhead
 
-\sphinxbottomrule
-\multicolumn{2}{r}{\sphinxnorowcolor
-    \makebox[0pt][r]{\sphinxtablecontinued{continues on next page}}%
-}\\
+\hline
+\multicolumn{2}{r}{\makebox[0pt][r]{\sphinxtablecontinued{continues on next page}}}\\
 \endfoot
 
 \endlastfoot
-\sphinxtableatstartofbodyhook
-\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+
 \sphinxAtStartPar
 cell1\sphinxhyphen{}1
-\sphinxbeforeendvarwidth
-\end{varwidth}%
-&\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+&
 \sphinxAtStartPar
 cell1\sphinxhyphen{}2
-\sphinxbeforeendvarwidth
-\end{varwidth}%
 \\
-\sphinxhline\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+\hline
 \sphinxAtStartPar
 cell2\sphinxhyphen{}1
-\sphinxbeforeendvarwidth
-\end{varwidth}%
-&\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+&
 \sphinxAtStartPar
 cell2\sphinxhyphen{}2
-\sphinxbeforeendvarwidth
-\end{varwidth}%
 \\
-\sphinxhline\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+\hline
 \sphinxAtStartPar
 cell3\sphinxhyphen{}1
-\sphinxbeforeendvarwidth
-\end{varwidth}%
-&\begin{varwidth}[t]{\sphinxcolwidth{1}{2}}
+&
 \sphinxAtStartPar
 cell3\sphinxhyphen{}2
-\sphinxbeforeendvarwidth
-\end{varwidth}%
 \\
-\sphinxbottomrule
-\end{longtable}
-\sphinxtableafterendhook
-\sphinxatlongtableend
-\end{savenotes}
+\hline
+\end{longtable}\sphinxatlongtableend\end{savenotes}

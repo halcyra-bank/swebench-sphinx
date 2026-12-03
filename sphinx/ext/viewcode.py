@@ -1,39 +1,34 @@
-"""Add links to module code in Python object descriptions."""
+"""
+    sphinx.ext.viewcode
+    ~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Add links to module code in Python object descriptions.
 
-import importlib
-import operator
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
 import posixpath
 import traceback
-from types import NoneType
-from typing import TYPE_CHECKING, cast
+import warnings
+from os import path
+from typing import Any, Dict, Generator, Iterable, Optional, Set, Tuple, cast
 
 from docutils import nodes
-from docutils.nodes import Element
+from docutils.nodes import Element, Node
 
 import sphinx
 from sphinx import addnodes
+from sphinx.application import Sphinx
+from sphinx.builders import Builder
+from sphinx.builders.html import StandaloneHTMLBuilder
+from sphinx.deprecation import RemovedInSphinx50Warning
+from sphinx.environment import BuildEnvironment
 from sphinx.locale import _, __
 from sphinx.pycode import ModuleAnalyzer
 from sphinx.transforms.post_transforms import SphinxPostTransform
-from sphinx.util import logging
-from sphinx.util.display import status_iterator
+from sphinx.util import get_full_modname, logging, status_iterator
 from sphinx.util.nodes import make_refnode
-from sphinx.util.osutil import _last_modified_time
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Set
-    from typing import Any
-
-    from docutils.nodes import Node
-
-    from sphinx.application import Sphinx
-    from sphinx.builders import Builder
-    from sphinx.builders.html import StandaloneHTMLBuilder
-    from sphinx.environment import BuildEnvironment
-    from sphinx.util._pathlib import _StrPath
-    from sphinx.util.typing import ExtensionMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -50,48 +45,13 @@ class viewcode_anchor(Element):
     """
 
 
-def _get_full_modname(modname: str, attribute: str) -> str | None:
-    if modname is None:
-        # Prevents a TypeError: if the last getattr() call will return None
-        # then it's better to return it directly
-        return None
-
+def _get_full_modname(app: Sphinx, modname: str, attribute: str) -> Optional[str]:
     try:
-        # Attempt to find full path of module
-        module_path = modname.split('.')
-        num_parts = len(module_path)
-        for i in range(num_parts, 0, -1):
-            mod_root = '.'.join(module_path[:i])
-            try:
-                # import_module() caches the module in sys.modules
-                module = importlib.import_module(mod_root)
-                break
-            except ModuleNotFoundError:
-                continue
-            except BaseException as exc:
-                # Importing modules may cause any side effects, including
-                # SystemExit, so we need to catch all errors.
-                msg = f"viewcode failed to import '{mod_root}'."
-                raise ImportError(msg) from exc
-        else:
-            return None
-
-        if i != num_parts:
-            for mod in module_path[i:]:
-                module = getattr(module, mod)
-
-        # Allow an attribute to have multiple parts and incidentally allow
-        # repeated .s in the attribute.
-        value = module
-        for attr in attribute.split('.'):
-            if attr:
-                value = getattr(value, attr)
-
-        return getattr(value, '__module__', None)
+        return get_full_modname(modname, attribute)
     except AttributeError:
         # sphinx.ext.viewcode can't follow class instance attribute
-        # then AttributeError logging output only debug mode.
-        logger.debug("Didn't find %s in %s", attribute, modname)
+        # then AttributeError logging output only verbose mode.
+        logger.verbose('Didn\'t find %s in %s', attribute, modname)
         return None
     except Exception as e:
         # sphinx.ext.viewcode follow python domain directives.
@@ -103,32 +63,34 @@ def _get_full_modname(modname: str, attribute: str) -> str | None:
         return None
 
 
-def is_supported_builder(builder: type[Builder], viewcode_enable_epub: bool) -> bool:
-    return (
-        builder.format == 'html'
-        and builder.name != 'singlehtml'
-        and (not builder.name.startswith('epub') or viewcode_enable_epub)
-    )
+def is_supported_builder(builder: Builder) -> bool:
+    if builder.format != 'html':
+        return False
+    elif builder.name == 'singlehtml':
+        return False
+    elif builder.name.startswith('epub') and not builder.config.viewcode_enable_epub:
+        return False
+    else:
+        return True
 
 
 def doctree_read(app: Sphinx, doctree: Node) -> None:
-    env = app.env
-    events = app.events
+    env = app.builder.env
     if not hasattr(env, '_viewcode_modules'):
-        env._viewcode_modules = {}  # type: ignore[attr-defined]
+        env._viewcode_modules = {}  # type: ignore
 
     def has_tag(modname: str, fullname: str, docname: str, refname: str) -> bool:
-        entry = env._viewcode_modules.get(modname, None)  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+        entry = env._viewcode_modules.get(modname, None)  # type: ignore
         if entry is False:
             return False
 
-        code_tags = events.emit_firstresult('viewcode-find-source', modname)
+        code_tags = app.emit_firstresult('viewcode-find-source', modname)
         if code_tags is None:
             try:
                 analyzer = ModuleAnalyzer.for_module(modname)
                 analyzer.find_tags()
             except Exception:
-                env._viewcode_modules[modname] = False  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+                env._viewcode_modules[modname] = False  # type: ignore
                 return False
 
             code = analyzer.code
@@ -138,7 +100,7 @@ def doctree_read(app: Sphinx, doctree: Node) -> None:
 
         if entry is None or entry[0] != code:
             entry = code, tags, {}, refname
-            env._viewcode_modules[modname] = entry  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+            env._viewcode_modules[modname] = entry  # type: ignore
         _, tags, used, _ = entry
         if fullname in tags:
             used[fullname] = docname
@@ -146,10 +108,10 @@ def doctree_read(app: Sphinx, doctree: Node) -> None:
 
         return False
 
-    for objnode in list(doctree.findall(addnodes.desc)):
+    for objnode in doctree.traverse(addnodes.desc):
         if objnode.get('domain') != 'py':
             continue
-        names: set[str] = set()
+        names: Set[str] = set()
         for signode in objnode:
             if not isinstance(signode, addnodes.desc_signature):
                 continue
@@ -157,42 +119,39 @@ def doctree_read(app: Sphinx, doctree: Node) -> None:
             fullname = signode.get('fullname')
             refname = modname
             if env.config.viewcode_follow_imported_members:
-                new_modname = events.emit_firstresult(
-                    'viewcode-follow-imported', modname, fullname
+                new_modname = app.emit_firstresult(
+                    'viewcode-follow-imported', modname, fullname,
                 )
                 if not new_modname:
-                    new_modname = _get_full_modname(modname, fullname)
+                    new_modname = _get_full_modname(app, modname, fullname)
                 modname = new_modname
             if not modname:
                 continue
             fullname = signode.get('fullname')
-            if not has_tag(modname, fullname, env.current_document.docname, refname):
+            if not has_tag(modname, fullname, env.docname, refname):
                 continue
             if fullname in names:
                 # only one link per name, please
                 continue
             names.add(fullname)
             pagename = posixpath.join(OUTPUT_DIRNAME, modname.replace('.', '/'))
-            signode += viewcode_anchor(
-                reftarget=pagename, refid=fullname, refdoc=env.current_document.docname
-            )
+            signode += viewcode_anchor(reftarget=pagename, refid=fullname, refdoc=env.docname)
 
 
-def env_merge_info(
-    app: Sphinx, env: BuildEnvironment, docnames: Set[str], other: BuildEnvironment
-) -> None:
+def env_merge_info(app: Sphinx, env: BuildEnvironment, docnames: Iterable[str],
+                   other: BuildEnvironment) -> None:
     if not hasattr(other, '_viewcode_modules'):
         return
     # create a _viewcode_modules dict on the main environment
     if not hasattr(env, '_viewcode_modules'):
-        env._viewcode_modules = {}  # type: ignore[attr-defined]
+        env._viewcode_modules = {}  # type: ignore
     # now merge in the information from the subprocess
-    for modname, entry in other._viewcode_modules.items():  # ty: ignore[unresolved-attribute]
-        if modname not in env._viewcode_modules:  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-            env._viewcode_modules[modname] = entry  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+    for modname, entry in other._viewcode_modules.items():  # type: ignore
+        if modname not in env._viewcode_modules:  # type: ignore
+            env._viewcode_modules[modname] = entry  # type: ignore
         else:
-            if env._viewcode_modules[modname]:  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
-                used = env._viewcode_modules[modname][2]  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+            if env._viewcode_modules[modname]:  # type: ignore
+                used = env._viewcode_modules[modname][2]  # type: ignore
                 for fullname, docname in entry[2].items():
                     if fullname not in used:
                         used[fullname] = docname
@@ -205,7 +164,7 @@ def env_purge_doc(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
         if entry is False:
             continue
 
-        _code, _tags, used, _refname = entry
+        code, tags, used, refname = entry
         for fullname in list(used):
             if used[fullname] == docname:
                 used.pop(fullname)
@@ -216,43 +175,46 @@ def env_purge_doc(app: Sphinx, env: BuildEnvironment, docname: str) -> None:
 
 class ViewcodeAnchorTransform(SphinxPostTransform):
     """Convert or remove viewcode_anchor nodes depends on builder."""
-
     default_priority = 100
 
     def run(self, **kwargs: Any) -> None:
-        if is_supported_builder(
-            self.env._builder_cls, self.config.viewcode_enable_epub
-        ):
+        if is_supported_builder(self.app.builder):
             self.convert_viewcode_anchors()
         else:
             self.remove_viewcode_anchors()
 
     def convert_viewcode_anchors(self) -> None:
-        for node in self.document.findall(viewcode_anchor):
+        for node in self.document.traverse(viewcode_anchor):
             anchor = nodes.inline('', _('[source]'), classes=['viewcode-link'])
-            refnode = make_refnode(
-                self.env._app.builder,
-                node['refdoc'],
-                node['reftarget'],
-                node['refid'],
-                anchor,
-            )
+            refnode = make_refnode(self.app.builder, node['refdoc'], node['reftarget'],
+                                   node['refid'], anchor)
             node.replace_self(refnode)
 
     def remove_viewcode_anchors(self) -> None:
-        for node in list(self.document.findall(viewcode_anchor)):
+        for node in self.document.traverse(viewcode_anchor):
             node.parent.remove(node)
 
 
-def get_module_filename(app: Sphinx, modname: str) -> _StrPath | None:
+def missing_reference(app: Sphinx, env: BuildEnvironment, node: Element, contnode: Node
+                      ) -> Optional[Node]:
+    # resolve our "viewcode" reference nodes -- they need special treatment
+    if node['reftype'] == 'viewcode':
+        warnings.warn('viewcode extension is no longer use pending_xref node. '
+                      'Please update your extension.', RemovedInSphinx50Warning)
+        return make_refnode(app.builder, node['refdoc'], node['reftarget'],
+                            node['refid'], contnode)
+
+    return None
+
+
+def get_module_filename(app: Sphinx, modname: str) -> Optional[str]:
     """Get module filename for *modname*."""
-    events = app.events
-    source_info = events.emit_firstresult('viewcode-find-source', modname)
+    source_info = app.emit_firstresult('viewcode-find-source', modname)
     if source_info:
         return None
     else:
         try:
-            filename, _source = ModuleAnalyzer.get_module_source(modname)
+            filename, source = ModuleAnalyzer.get_module_source(modname)
             return filename
         except Exception:
             return None
@@ -265,39 +227,36 @@ def should_generate_module_page(app: Sphinx, modname: str) -> bool:
         # Always (re-)generate module page when module filename is not found.
         return True
 
-    builder = cast('StandaloneHTMLBuilder', app.builder)
+    builder = cast(StandaloneHTMLBuilder, app.builder)
     basename = modname.replace('.', '/') + builder.out_suffix
-    page_filename = app.outdir / '_modules' / basename
+    page_filename = path.join(app.outdir, '_modules/', basename)
 
     try:
-        if _last_modified_time(module_filename) <= _last_modified_time(page_filename):
+        if path.getmtime(module_filename) <= path.getmtime(page_filename):
             # generation is not needed if the HTML page is newer than module file.
             return False
-    except OSError:
+    except IOError:
         pass
 
     return True
 
 
-def collect_pages(app: Sphinx) -> Iterator[tuple[str, dict[str, Any], str]]:
-    env = app.env
+def collect_pages(app: Sphinx) -> Generator[Tuple[str, Dict[str, Any], str], None, None]:
+    env = app.builder.env
     if not hasattr(env, '_viewcode_modules'):
         return
-    if not is_supported_builder(env._builder_cls, env.config.viewcode_enable_epub):
+    if not is_supported_builder(app.builder):
         return
-    highlighter = app.builder.highlighter  # type: ignore[attr-defined]  # ty: ignore[unresolved-attribute]
+    highlighter = app.builder.highlighter  # type: ignore
     urito = app.builder.get_relative_uri
 
-    modnames = set(env._viewcode_modules)
+    modnames = set(env._viewcode_modules)  # type: ignore
 
     for modname, entry in status_iterator(
-        sorted(env._viewcode_modules.items()),  # ty: ignore[unresolved-attribute]
-        __('highlighting module code... '),
-        'blue',
-        len(env._viewcode_modules),
-        app.config.verbosity,
-        operator.itemgetter(0),
-    ):
+            sorted(env._viewcode_modules.items()),  # type: ignore
+            __('highlighting module code... '), "blue",
+            len(env._viewcode_modules),  # type: ignore
+            app.verbosity, lambda x: x[0]):
         if not entry:
             continue
         if not should_generate_module_page(app, modname):
@@ -307,12 +266,11 @@ def collect_pages(app: Sphinx) -> Iterator[tuple[str, dict[str, Any], str]]:
         # construct a page name for the highlighted source
         pagename = posixpath.join(OUTPUT_DIRNAME, modname.replace('.', '/'))
         # highlight the source using the builder's highlighter
-        if env.config.highlight_language in {'default', 'none'}:
+        if env.config.highlight_language in ('python3', 'default', 'none'):
             lexer = env.config.highlight_language
         else:
             lexer = 'python'
-        linenos = 'inline' * env.config.viewcode_line_numbers
-        highlighted = highlighter.highlight_block(code, lexer, linenos=linenos)
+        highlighted = highlighter.highlight_block(code, lexer, linenos=False)
         # split the code into lines
         lines = highlighted.splitlines()
         # split off wrap markup from the first line of the actual code
@@ -322,18 +280,15 @@ def collect_pages(app: Sphinx) -> Iterator[tuple[str, dict[str, Any], str]]:
         # now that we have code lines (starting at index 1), insert anchors for
         # the collected tags (HACK: this only works if the tag boundaries are
         # properly nested!)
-        max_index = len(lines) - 1
-        link_text = _('[docs]')
+        maxindex = len(lines) - 1
         for name, docname in used.items():
-            _type, start, end = tags[name]
+            type, start, end = tags[name]
             backlink = urito(pagename, docname) + '#' + refname + '.' + name
             lines[start] = (
-                f'<div class="viewcode-block" id="{name}">\n'
-                f'<a class="viewcode-back" href="{backlink}">{link_text}</a>\n'
-                + lines[start]
-            )
-            lines[min(end, max_index)] += '</div>\n'
-
+                '<div class="viewcode-block" id="%s"><a class="viewcode-back" '
+                'href="%s">%s</a>' % (name, backlink, _('[docs]')) +
+                lines[start])
+            lines[min(end, maxindex)] += '</div>'
         # try to find parents (for submodules)
         parents = []
         parent = modname
@@ -341,24 +296,20 @@ def collect_pages(app: Sphinx) -> Iterator[tuple[str, dict[str, Any], str]]:
             parent = parent.rsplit('.', 1)[0]
             if parent in modnames:
                 parents.append({
-                    'link': urito(
-                        pagename,
-                        posixpath.join(OUTPUT_DIRNAME, parent.replace('.', '/')),
-                    ),
-                    'title': parent,
-                })
-        parents.append({
-            'link': urito(pagename, posixpath.join(OUTPUT_DIRNAME, 'index')),
-            'title': _('Module code'),
-        })
+                    'link': urito(pagename,
+                                  posixpath.join(OUTPUT_DIRNAME, parent.replace('.', '/'))),
+                    'title': parent})
+        parents.append({'link': urito(pagename, posixpath.join(OUTPUT_DIRNAME, 'index')),
+                        'title': _('Module code')})
         parents.reverse()
         # putting it all together
         context = {
             'parents': parents,
             'title': modname,
-            'body': (_('<h1>Source code for %s</h1>') % modname + '\n'.join(lines)),
+            'body': (_('<h1>Source code for %s</h1>') % modname +
+                     '\n'.join(lines)),
         }
-        yield pagename, context, 'page.html'
+        yield (pagename, context, 'page.html')
 
     if not modnames:
         return
@@ -376,42 +327,36 @@ def collect_pages(app: Sphinx) -> Iterator[tuple[str, dict[str, Any], str]]:
                 stack.pop()
                 html.append('</ul>')
             stack.append(modname + '.')
-        relative_uri = urito(
-            posixpath.join(OUTPUT_DIRNAME, 'index'),
-            posixpath.join(OUTPUT_DIRNAME, modname.replace('.', '/')),
-        )
-        html.append(f'<li><a href="{relative_uri}">{modname}</a></li>\n')
+        html.append('<li><a href="%s">%s</a></li>\n' % (
+            urito(posixpath.join(OUTPUT_DIRNAME, 'index'),
+                  posixpath.join(OUTPUT_DIRNAME, modname.replace('.', '/'))),
+            modname))
     html.append('</ul>' * (len(stack) - 1))
     context = {
         'title': _('Overview: module code'),
-        'body': (_('<h1>All modules for which code is available</h1>') + ''.join(html)),
+        'body': (_('<h1>All modules for which code is available</h1>') +
+                 ''.join(html)),
     }
 
-    yield posixpath.join(OUTPUT_DIRNAME, 'index'), context, 'page.html'
+    yield (posixpath.join(OUTPUT_DIRNAME, 'index'), context, 'page.html')
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
-    app.add_config_value('viewcode_import', None, '', types=frozenset({NoneType}))
-    app.add_config_value('viewcode_enable_epub', False, '', types=frozenset({bool}))
-    app.add_config_value(
-        'viewcode_follow_imported_members', True, '', types=frozenset({bool})
-    )
-    app.add_config_value('viewcode_line_numbers', False, 'env', types=frozenset({bool}))
+def setup(app: Sphinx) -> Dict[str, Any]:
+    app.add_config_value('viewcode_import', None, False)
+    app.add_config_value('viewcode_enable_epub', False, False)
+    app.add_config_value('viewcode_follow_imported_members', True, False)
     app.connect('doctree-read', doctree_read)
     app.connect('env-merge-info', env_merge_info)
     app.connect('env-purge-doc', env_purge_doc)
     app.connect('html-collect-pages', collect_pages)
-    # app.add_config_value(
-    #     'viewcode_include_modules', [], 'env', types=frozenset({list, tuple})
-    # )
-    # app.add_config_value(
-    #     'viewcode_exclude_modules', [], 'env', types=frozenset({list, tuple})
-    # )
+    app.connect('missing-reference', missing_reference)
+    # app.add_config_value('viewcode_include_modules', [], 'env')
+    # app.add_config_value('viewcode_exclude_modules', [], 'env')
     app.add_event('viewcode-find-source')
     app.add_event('viewcode-follow-imported')
     app.add_post_transform(ViewcodeAnchorTransform)
     return {
         'version': sphinx.__display_version__,
         'env_version': 1,
-        'parallel_read_safe': True,
+        'parallel_read_safe': True
     }

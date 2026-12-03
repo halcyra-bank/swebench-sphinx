@@ -1,33 +1,16 @@
-from __future__ import annotations
-
 from docutils import nodes
-
-from sphinx.application import Sphinx
-from sphinx.util.docutils import SphinxDirective, SphinxRole
-from sphinx.util.typing import ExtensionMetadata
+from docutils.parsers.rst import Directive
 
 
-class HelloRole(SphinxRole):
-    """A role to say hello!"""
+class HelloWorld(Directive):
 
-    def run(self) -> tuple[list[nodes.Node], list[nodes.system_message]]:
-        node = nodes.inline(text=f'Hello {self.text}!')
-        return [node], []
-
-
-class HelloDirective(SphinxDirective):
-    """A directive to say hello!"""
-
-    required_arguments = 1
-
-    def run(self) -> list[nodes.Node]:
-        paragraph_node = nodes.paragraph(text=f'hello {self.arguments[0]}!')
+    def run(self):
+        paragraph_node = nodes.paragraph(text='Hello World!')
         return [paragraph_node]
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
-    app.add_role('hello', HelloRole())
-    app.add_directive('hello', HelloDirective)
+def setup(app):
+    app.add_directive("helloworld", HelloWorld)
 
     return {
         'version': '0.1',

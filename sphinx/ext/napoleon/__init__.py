@@ -1,22 +1,19 @@
-"""Support for NumPy and Google style docstrings."""
+"""
+    sphinx.ext.napoleon
+    ~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Support for NumPy and Google style docstrings.
 
-from types import NoneType
-from typing import TYPE_CHECKING
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
 
-import sphinx
+from typing import Any, Dict, List
+
+from sphinx import __display_version__ as __version__
 from sphinx.application import Sphinx
 from sphinx.ext.napoleon.docstring import GoogleDocstring, NumpyDocstring
 from sphinx.util import inspect
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence, Set
-    from typing import Any
-
-    from sphinx.config import _ConfigRebuild
-    from sphinx.ext.autodoc._property_types import _AutodocObjType
-    from sphinx.util.typing import ExtensionMetadata
 
 
 class Config:
@@ -52,7 +49,7 @@ class Config:
     .. _Google style:
        https://google.github.io/styleguide/pyguide.html
     .. _NumPy style:
-       https://numpydoc.readthedocs.io/en/latest/format.html#docstring-standard
+       https://github.com/numpy/numpy/blob/master/doc/HOWTO_DOCUMENT.rst.txt
 
     Attributes
     ----------
@@ -146,7 +143,7 @@ class Config:
 
         See Also
         --------
-        :confval:`napoleon_use_admonition_for_examples`
+        :attr:`napoleon_use_admonition_for_examples`
 
     napoleon_use_admonition_for_references : :obj:`bool` (Defaults to False)
         True to use the ``.. admonition::`` directive for **References**
@@ -154,7 +151,7 @@ class Config:
 
         See Also
         --------
-        :confval:`napoleon_use_admonition_for_examples`
+        :attr:`napoleon_use_admonition_for_examples`
 
     napoleon_use_ivar : :obj:`bool` (Defaults to False)
         True to use the ``:ivar:`` role for instance variables. False to use
@@ -212,7 +209,7 @@ class Config:
         False to use a single ``:keyword arguments:`` role for all the
         keywords.
 
-        This behaves similarly to :confval:`napoleon_use_param`. Note unlike
+        This behaves similarly to  :attr:`napoleon_use_param`. Note unlike
         docutils, ``:keyword:`` and ``:param:`` will not be treated the same
         way - there will be a separate "Keyword Arguments" section, rendered
         in the same fashion as "Parameters" section (type links created if
@@ -220,7 +217,7 @@ class Config:
 
         See Also
         --------
-        :confval:`napoleon_use_param`
+        :attr:`napoleon_use_param`
 
     napoleon_use_rtype : :obj:`bool` (Defaults to True)
         True to use the ``:rtype:`` role for the return type. False to output
@@ -271,51 +268,33 @@ class Config:
         but do not have a type in the docstring.
 
     """
-
-    napoleon_google_docstring: bool
-    napoleon_numpy_docstring: bool
-    napoleon_include_init_with_doc: bool
-    napoleon_include_private_with_doc: bool
-    napoleon_include_special_with_doc: bool
-    napoleon_use_admonition_for_examples: bool
-    napoleon_use_admonition_for_notes: bool
-    napoleon_use_admonition_for_references: bool
-    napoleon_use_ivar: bool
-    napoleon_use_param: bool
-    napoleon_use_rtype: bool
-    napoleon_use_keyword: bool
-    napoleon_preprocess_types: bool
-    napoleon_type_aliases: dict[str, str] | None
-    napoleon_custom_sections: Sequence[str | tuple[str, str]] | None
-    napoleon_attr_annotations: bool
-
-    _config_values: Sequence[tuple[str, bool | None, _ConfigRebuild, Set[type]]] = (
-        ('napoleon_google_docstring', True, 'env', frozenset({bool})),
-        ('napoleon_numpy_docstring', True, 'env', frozenset({bool})),
-        ('napoleon_include_init_with_doc', False, 'env', frozenset({bool})),
-        ('napoleon_include_private_with_doc', False, 'env', frozenset({bool})),
-        ('napoleon_include_special_with_doc', False, 'env', frozenset({bool})),
-        ('napoleon_use_admonition_for_examples', False, 'env', frozenset({bool})),
-        ('napoleon_use_admonition_for_notes', False, 'env', frozenset({bool})),
-        ('napoleon_use_admonition_for_references', False, 'env', frozenset({bool})),
-        ('napoleon_use_ivar', False, 'env', frozenset({bool})),
-        ('napoleon_use_param', True, 'env', frozenset({bool})),
-        ('napoleon_use_rtype', True, 'env', frozenset({bool})),
-        ('napoleon_use_keyword', True, 'env', frozenset({bool})),
-        ('napoleon_preprocess_types', False, 'env', frozenset({bool})),
-        ('napoleon_type_aliases', None, 'env', frozenset({dict, NoneType})),
-        ('napoleon_custom_sections', None, 'env', frozenset({list, tuple, NoneType})),
-        ('napoleon_attr_annotations', True, 'env', frozenset({bool})),
-    )
+    _config_values = {
+        'napoleon_google_docstring': (True, 'env'),
+        'napoleon_numpy_docstring': (True, 'env'),
+        'napoleon_include_init_with_doc': (False, 'env'),
+        'napoleon_include_private_with_doc': (False, 'env'),
+        'napoleon_include_special_with_doc': (False, 'env'),
+        'napoleon_use_admonition_for_examples': (False, 'env'),
+        'napoleon_use_admonition_for_notes': (False, 'env'),
+        'napoleon_use_admonition_for_references': (False, 'env'),
+        'napoleon_use_ivar': (False, 'env'),
+        'napoleon_use_param': (True, 'env'),
+        'napoleon_use_rtype': (True, 'env'),
+        'napoleon_use_keyword': (True, 'env'),
+        'napoleon_preprocess_types': (False, 'env'),
+        'napoleon_type_aliases': (None, 'env'),
+        'napoleon_custom_sections': (None, 'env'),
+        'napoleon_attr_annotations': (True, 'env'),
+    }
 
     def __init__(self, **settings: Any) -> None:
-        for name, default, _rebuild, _types in self._config_values:
+        for name, (default, rebuild) in self._config_values.items():
             setattr(self, name, default)
         for name, value in settings.items():
             setattr(self, name, value)
 
 
-def setup(app: Sphinx) -> ExtensionMetadata:
+def setup(app: Sphinx) -> Dict[str, Any]:
     """Sphinx extension setup function.
 
     When the extension is loaded, Sphinx imports this module and executes
@@ -330,19 +309,16 @@ def setup(app: Sphinx) -> ExtensionMetadata:
     See Also
     --------
     `The Sphinx documentation on Extensions
-    <https://www.sphinx-doc.org/extensions.html>`_
+    <http://sphinx-doc.org/extensions.html>`_
 
-    `The Extension Tutorial <https://www.sphinx-doc.org/extdev/tutorial.html>`_
+    `The Extension Tutorial <http://sphinx-doc.org/extdev/tutorial.html>`_
 
-    `The Extension API <https://www.sphinx-doc.org/extdev/appapi.html>`_
+    `The Extension API <http://sphinx-doc.org/extdev/appapi.html>`_
 
     """
     if not isinstance(app, Sphinx):
         # probably called by tests
-        return {
-            'version': sphinx.__display_version__,
-            'parallel_read_safe': True,
-        }
+        return {'version': __version__, 'parallel_read_safe': True}
 
     _patch_python_domain()
 
@@ -350,43 +326,32 @@ def setup(app: Sphinx) -> ExtensionMetadata:
     app.connect('autodoc-process-docstring', _process_docstring)
     app.connect('autodoc-skip-member', _skip_member)
 
-    for name, default, rebuild, types in Config._config_values:
-        app.add_config_value(name, default, rebuild, types=types)
-
-    return {
-        'version': sphinx.__display_version__,
-        'parallel_read_safe': True,
-    }
+    for name, (default, rebuild) in Config._config_values.items():
+        app.add_config_value(name, default, rebuild)
+    return {'version': __version__, 'parallel_read_safe': True}
 
 
 def _patch_python_domain() -> None:
-    from sphinx.domains.python._object import PyObject, PyTypedField
-    from sphinx.locale import _
+    try:
+        from sphinx.domains.python import PyTypedField
+    except ImportError:
+        pass
+    else:
+        import sphinx.domains.python
+        from sphinx.locale import _
+        for doc_field in sphinx.domains.python.PyObject.doc_field_types:
+            if doc_field.name == 'parameter':
+                doc_field.names = ('param', 'parameter', 'arg', 'argument')
+                break
+        sphinx.domains.python.PyObject.doc_field_types.append(
+            PyTypedField('keyword', label=_('Keyword Arguments'),
+                         names=('keyword', 'kwarg', 'kwparam'),
+                         typerolename='obj', typenames=('paramtype', 'kwtype'),
+                         can_collapse=True))
 
-    for doc_field in PyObject.doc_field_types:
-        if doc_field.name == 'parameter':
-            doc_field.names = ('param', 'parameter', 'arg', 'argument')
-            break
-    PyObject.doc_field_types.append(
-        PyTypedField(
-            'keyword',
-            label=_('Keyword Arguments'),
-            names=('keyword', 'kwarg', 'kwparam'),
-            typerolename='class',
-            typenames=('paramtype', 'kwtype'),
-            can_collapse=True,
-        )
-    )
 
-
-def _process_docstring(
-    app: Sphinx,
-    what: _AutodocObjType,
-    name: str,
-    obj: Any,
-    options: Any,
-    lines: list[str],
-) -> None:
+def _process_docstring(app: Sphinx, what: str, name: str, obj: Any,
+                       options: Any, lines: List[str]) -> None:
     """Process the docstring for a given python object.
 
     Called when autodoc has read and processed a docstring. `lines` is a list
@@ -413,7 +378,7 @@ def _process_docstring(
         The object to which the docstring belongs.
     options : sphinx.ext.autodoc.Options
         The options given to the directive: an object with attributes
-        inherited_members, undoc_members, show_inheritance and no_index that
+        inherited_members, undoc_members, show_inheritance and noindex that
         are True if the flag option of same name was given to the auto
         directive.
     lines : list of str
@@ -423,23 +388,20 @@ def _process_docstring(
 
     """
     result_lines = lines
-    docstring: GoogleDocstring
+    docstring: GoogleDocstring = None
     if app.config.napoleon_numpy_docstring:
-        docstring = NumpyDocstring(
-            result_lines, app.config, app, what, name, obj, options
-        )
+        docstring = NumpyDocstring(result_lines, app.config, app, what, name,
+                                   obj, options)
         result_lines = docstring.lines()
     if app.config.napoleon_google_docstring:
-        docstring = GoogleDocstring(
-            result_lines, app.config, app, what, name, obj, options
-        )
+        docstring = GoogleDocstring(result_lines, app.config, app, what, name,
+                                    obj, options)
         result_lines = docstring.lines()
-    lines[:] = result_lines.copy()
+    lines[:] = result_lines[:]
 
 
-def _skip_member(
-    app: Sphinx, what: _AutodocObjType, name: str, obj: Any, skip: bool, options: Any
-) -> bool | None:
+def _skip_member(app: Sphinx, what: str, name: str, obj: Any,
+                 skip: bool, options: Any) -> bool:
     """Determine if private and special class members are included in docs.
 
     The following settings in conf.py determine if private and special class
@@ -470,7 +432,7 @@ def _skip_member(
         does not override the decision
     options : sphinx.ext.autodoc.Options
         The options given to the directive: an object with attributes
-        inherited_members, undoc_members, show_inheritance and no_index that
+        inherited_members, undoc_members, show_inheritance and noindex that
         are True if the flag option of same name was given to the auto
         directive.
 
@@ -482,10 +444,10 @@ def _skip_member(
 
     """
     has_doc = getattr(obj, '__doc__', False)
-    is_member = what in {'class', 'exception', 'module'}
+    is_member = (what == 'class' or what == 'exception' or what == 'module')
     if name != '__weakref__' and has_doc and is_member:
         cls_is_owner = False
-        if what in {'class', 'exception'}:
+        if what == 'class' or what == 'exception':
             qualname = getattr(obj, '__qualname__', '')
             cls_path, _, _ = qualname.rpartition('.')
             if cls_path:
@@ -502,25 +464,22 @@ def _skip_member(
                 except Exception:
                     cls_is_owner = False
                 else:
-                    cls_is_owner = (
-                        cls  # type: ignore[assignment]
-                        and hasattr(cls, name)
-                        and name in cls.__dict__
-                    )
+                    cls_is_owner = (cls and hasattr(cls, name) and  # type: ignore
+                                    name in cls.__dict__)
             else:
                 cls_is_owner = False
 
         if what == 'module' or cls_is_owner:
-            is_init = name == '__init__'
-            is_special = not is_init and name.startswith('__') and name.endswith('__')
-            is_private = not is_init and not is_special and name.startswith('_')
+            is_init = (name == '__init__')
+            is_special = (not is_init and name.startswith('__') and
+                          name.endswith('__'))
+            is_private = (not is_init and not is_special and
+                          name.startswith('_'))
             inc_init = app.config.napoleon_include_init_with_doc
             inc_special = app.config.napoleon_include_special_with_doc
             inc_private = app.config.napoleon_include_private_with_doc
-            if (
-                (is_special and inc_special)
-                or (is_private and inc_private)
-                or (is_init and inc_init)
-            ):
+            if ((is_special and inc_special) or
+                    (is_private and inc_private) or
+                    (is_init and inc_init)):
                 return False
     return None

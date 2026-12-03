@@ -1,6 +1,14 @@
-"""Turkish search language."""
+"""
+    sphinx.search.tr
+    ~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Turkish search language: includes the JS Turkish stemmer.
+
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
+from typing import Dict, Set
 
 import snowballstemmer
 
@@ -11,10 +19,9 @@ class SearchTurkish(SearchLanguage):
     lang = 'tr'
     language_name = 'Turkish'
     js_stemmer_rawcode = 'turkish-stemmer.js'
-    stopwords = frozenset()
+    stopwords: Set[str] = set()
 
-    def __init__(self, options: dict[str, str]) -> None:
-        super().__init__(options)
+    def init(self, options: Dict) -> None:
         self.stemmer = snowballstemmer.stemmer('turkish')
 
     def stem(self, word: str) -> str:

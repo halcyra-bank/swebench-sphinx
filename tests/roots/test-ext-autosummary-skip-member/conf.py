@@ -1,7 +1,8 @@
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path.cwd().resolve()))
+sys.path.insert(0, os.path.abspath('.'))
+
 
 extensions = ['sphinx.ext.autosummary']
 autosummary_generate = True
@@ -13,7 +14,6 @@ def skip_member(app, what, name, obj, skip, options):
         return True
     elif name == '_privatemeth':
         return False
-    return None
 
 
 def setup(app):

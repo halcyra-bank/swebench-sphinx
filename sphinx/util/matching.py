@@ -1,17 +1,17 @@
-"""Pattern-matching utility functions for Sphinx."""
+"""
+    sphinx.util.matching
+    ~~~~~~~~~~~~~~~~~~~~
 
-from __future__ import annotations
+    Pattern-matching utility functions for Sphinx.
 
-import os.path
+    :copyright: Copyright 2007-2021 by the Sphinx team, see AUTHORS.
+    :license: BSD, see LICENSE for details.
+"""
+
 import re
-import unicodedata
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Callable, Dict, Iterable, List, Match, Optional, Pattern
 
 from sphinx.util.osutil import canon_path
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
 
 
 def _translate_pattern(pat: str) -> str:
@@ -54,15 +54,13 @@ def _translate_pattern(pat: str) -> str:
                     stuff = '^/' + stuff[1:]
                 elif stuff[0] == '^':
                     stuff = '\\' + stuff
-                res = f'{res}[{stuff}]'
+                res = '%s[%s]' % (res, stuff)
         else:
             res += re.escape(c)
     return res + '$'
 
 
-def compile_matchers(
-    patterns: Iterable[str],
-) -> list[Callable[[str], re.Match[str] | None]]:
+def compile_matchers(patterns: List[str]) -> List[Callable[[str], Optional[Match[str]]]]:
     return [re.compile(_translate_pattern(pat)).match for pat in patterns]
 
 
@@ -73,9 +71,9 @@ class Matcher:
           For example, "**/index.rst" matches with "index.rst"
     """
 
-    def __init__(self, exclude_patterns: Iterable[str]) -> None:
-        expanded = [pat[3:] for pat in exclude_patterns if pat.startswith('**/')]
-        self.patterns = compile_matchers(list(exclude_patterns) + expanded)
+    def __init__(self, patterns: List[str]) -> None:
+        expanded = [pat[3:] for pat in patterns if pat.startswith('**/')]
+        self.patterns = compile_matchers(patterns + expanded)
 
     def __call__(self, string: str) -> bool:
         return self.match(string)
@@ -88,21 +86,18 @@ class Matcher:
 DOTFILES = Matcher(['**/.*'])
 
 
-_pat_cache: dict[str, re.Pattern[str]] = {}
+_pat_cache: Dict[str, Pattern] = {}
 
 
-def patmatch(name: str, pat: str) -> re.Match[str] | None:
-    """Return if name matches the regular expression (pattern)
-    ``pat```. Adapted from fnmatch module.
-    """
+def patmatch(name: str, pat: str) -> Optional[Match[str]]:
+    """Return if name matches pat.  Adapted from fnmatch module."""
     if pat not in _pat_cache:
         _pat_cache[pat] = re.compile(_translate_pattern(pat))
     return _pat_cache[pat].match(name)
 
 
-def patfilter(names: Iterable[str], pat: str) -> list[str]:
-    """Return the subset of the list ``names`` that match
-    the regular expression (pattern) ``pat``.
+def patfilter(names: Iterable[str], pat: str) -> List[str]:
+    """Return the subset of the list NAMES that match PAT.
 
     Adapted from fnmatch module.
     """
@@ -110,69 +105,3 @@ def patfilter(names: Iterable[str], pat: str) -> list[str]:
         _pat_cache[pat] = re.compile(_translate_pattern(pat))
     match = _pat_cache[pat].match
     return list(filter(match, names))
-
-
-def get_matching_files(
-    dirname: str | os.PathLike[str],
-    include_patterns: Iterable[str] = ('**',),
-    exclude_patterns: Iterable[str] = (),
-) -> Iterator[str]:
-    """Get all file names in a directory, recursively.
-
-    Filter file names by the glob-style include_patterns and exclude_patterns.
-    The default values include all files ("**") and exclude nothing ("").
-
-    Only files matching some pattern in *include_patterns* are included, and
-    exclusions from *exclude_patterns* take priority over inclusions.
-
-    """
-    # dirname is a normalized absolute path.
-    dirname = Path(dirname).resolve()
-
-    exclude_matchers = compile_matchers(exclude_patterns)
-    include_matchers = compile_matchers(include_patterns)
-
-    for root, dirs, files in os.walk(dirname, followlinks=True):
-        relative_root = os.path.relpath(root, dirname)
-        if relative_root == '.':
-            relative_root = ''  # suppress dirname for files on the target dir
-        relative_root_path = Path(relative_root)
-
-        # Filter files
-        included_files = []
-        for entry in sorted(files):
-            entry = _unicode_nfc((relative_root_path / entry).as_posix())
-            keep = False
-            for matcher in include_matchers:
-                if matcher(entry):
-                    keep = True
-                    break  # break the inner loop
-
-            for matcher in exclude_matchers:
-                if matcher(entry):
-                    keep = False
-                    break  # break the inner loop
-
-            if keep:
-                included_files.append(entry)
-
-        # Filter directories
-        filtered_dirs = []
-        for dir_name in sorted(dirs):
-            normalised = _unicode_nfc((relative_root_path / dir_name).as_posix())
-            for matcher in exclude_matchers:
-                if matcher(normalised):
-                    break  # break the inner loop
-            else:
-                # if the loop didn't break
-                filtered_dirs.append(dir_name)
-
-        dirs[:] = filtered_dirs
-
-        # Yield filtered files
-        yield from included_files
-
-
-def _unicode_nfc(s: str, /) -> str:
-    """Normalise the string to NFC form."""
-    return unicodedata.normalize('NFC', s)

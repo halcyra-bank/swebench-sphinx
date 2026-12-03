@@ -1,6 +1,6 @@
-.. automodule:: grog.coverage_ignored
+.. automodule:: coverage_ignored
    :members:
 
 
-.. automodule:: grog.coverage_not_ignored
+.. automodule:: coverage_not_ignored
    :members:

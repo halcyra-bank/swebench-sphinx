@@ -2,7 +2,7 @@
 
 .. _html-themes:
 
-HTML theming
+HTML Theming
 ============
 
 Sphinx provides a number of builders for HTML and HTML-based formats.
@@ -22,7 +22,7 @@ Themes
 
    This section provides information about using pre-existing HTML themes. If
    you wish to create your own theme, refer to
-   :ref:`extension-html-theme`.
+   :doc:`/development/theming`.
 
 Sphinx supports changing the appearance of its HTML output via *themes*.  A
 theme is a collection of HTML templates, stylesheet(s) and other static files.
@@ -56,7 +56,7 @@ page's top and bottom), add the following :file:`conf.py`::
 
 If the theme does not come with Sphinx, it can be in two static forms or as a
 Python package. For the static forms, either a directory (containing
-:file:`theme.toml` and other needed files), or a zip file with the same
+:file:`theme.conf` and other needed files), or a zip file with the same
 contents is supported. The directory or zipfile must be put where Sphinx can
 find it; for this there is the config value :confval:`html_theme_path`. This
 can be a list of directories, relative to the directory containing
@@ -70,7 +70,7 @@ directory containing :file:`conf.py` and use this configuration::
 The third form is a Python package.  If a theme you want to use is distributed
 as a Python package, you can use it after installing
 
-.. code-block:: console
+.. code-block:: bash
 
     # installing theme package
     $ pip install sphinxjp.themes.dotted
@@ -81,14 +81,14 @@ zipfile-based theme::
     html_theme = "dotted"
 
 For more information on the design of themes, including information about
-writing your own themes, refer to :ref:`extension-html-theme`.
+writing your own themes, refer to :doc:`/development/theming`.
 
 .. _builtin-themes:
 
 Builtin themes
 ~~~~~~~~~~~~~~
 
-.. cssclass:: longtable, standard
+.. cssclass:: longtable
 
 +--------------------+--------------------+
 | **Theme overview** |                    |
@@ -127,17 +127,11 @@ Builtin themes
 
 Sphinx comes with a selection of themes to choose from.
 
-Note that from these themes only the Alabaster and Scrolls themes are
-mobile-optimated, the other themes resort to horizontal scrolling
-if the screen is too narrow.
-
 .. cssclass:: clear
 
 These themes are:
 
-basic
-"""""
-
+**basic**
   This is a basically unstyled layout used as the base for the
   other themes, and usable as the base for custom themes as well.  The HTML
   contains all important elements like sidebar and relation bar.  There are
@@ -160,18 +154,9 @@ basic
     dimension string such as '70em' or '50%'. Use 'none' if you don't
     want a width limit. Defaults may depend on the theme (often 800px).
 
-  - **navigation_with_keys** (true or false): Allow navigating
-    with the following keyboard shortcuts:
-
-    - :kbd:`Left arrow`: previous page
-    - :kbd:`Right arrow`: next page
-
-    Defaults to ``False``.
-
-  - **enable_search_shortcuts** (true or false): Allow jumping to the search box
-    with :kbd:`/` and allow removal of search highlighting with :kbd:`Esc`.
-
-    Defaults to ``True``.
+  - **navigation_with_keys** (true or false): Allow navigating to the
+    previous/next page using the keyboard's left and right arrows.  Defaults to
+    ``False``.
 
   - **globaltoc_collapse** (true or false): Only expand subsections
     of the current document in ``globaltoc.html``
@@ -194,9 +179,7 @@ basic
 
     .. versionadded:: 3.2
 
-alabaster
-"""""""""
-
+**alabaster**
   `Alabaster theme`_ is a modified "Kr" Sphinx theme from @kennethreitz
   (especially as used in his Requests project), which was itself originally
   based on @mitsuhiko's theme used for Flask & related projects.  Refer to its
@@ -206,9 +189,7 @@ alabaster
   .. _Alabaster theme: https://pypi.org/project/alabaster/
   .. _installation page: https://alabaster.readthedocs.io/en/latest/installation.html
 
-classic
-"""""""
-
+**classic**
   This is the classic theme, which looks like `the Python 2
   documentation <https://docs.python.org/2/>`_.  It can be customized via
   these options:
@@ -254,9 +235,7 @@ classic
   - **bodyfont** (CSS font-family): Font for normal text.
   - **headfont** (CSS font-family): Font for headings.
 
-sphinxdoc
-"""""""""
-
+**sphinxdoc**
   The theme originally used by this documentation. It features
   a sidebar on the right side. There are currently no options beyond
   *nosidebar* and *sidebarwidth*.
@@ -267,12 +246,9 @@ sphinxdoc
     `an adjusted version of the sphinxdoc theme
     <https://github.com/sphinx-doc/sphinx/tree/master/doc/_themes/sphinx13>`_.
 
-scrolls
-"""""""
-
+**scrolls**
   A more lightweight theme, based on `the Jinja documentation
-  <https://jinja.palletsprojects.com/>`_.  The following color options are
-  available:
+  <https://jinja.palletsprojects.com/>`_.  The following color options are available:
 
   - **headerbordercolor**
   - **subheadlinecolor**
@@ -280,9 +256,7 @@ scrolls
   - **visitedlinkcolor**
   - **admonitioncolor**
 
-agogo
-"""""
-
+**agogo**
   A theme created by Andi Albrecht.  The following options are supported:
 
   - **bodyfont** (CSS font family): Font for normal text.
@@ -306,21 +280,15 @@ agogo
   - **textalign** (CSS *text-align* value): Text alignment for the body, default
     is ``justify``.
 
-nature
-""""""
-
+**nature**
   A greenish theme.  There are currently no options beyond
   *nosidebar* and *sidebarwidth*.
 
-pyramid
-"""""""
-
+**pyramid**
   A theme from the Pyramid web framework project, designed by Blaise Laflamme.
   There are currently no options beyond *nosidebar* and *sidebarwidth*.
 
-haiku
-"""""
-
+**haiku**
   A theme without sidebar inspired by the `Haiku OS user guide
   <https://www.haiku-os.org/docs/userguide/en/contents.html>`_.  The following
   options are supported:
@@ -333,28 +301,22 @@ haiku
   - **textcolor**, **headingcolor**, **linkcolor**, **visitedlinkcolor**,
     **hoverlinkcolor** (CSS colors): Colors for various body elements.
 
-traditional
-"""""""""""
-
+**traditional**
   A theme resembling the old Python documentation.  There are
   currently no options beyond *nosidebar* and *sidebarwidth*.
 
-epub
-""""
-
+**epub**
   A theme for the epub builder.  This theme tries to save visual
   space which is a sparse resource on ebook readers.  The following options
   are supported:
 
   - **relbar1** (true or false, default ``True``): If this is true, the
-    ``relbar1`` block is inserted in the epub output, otherwise it is omitted.
+    `relbar1` block is inserted in the epub output, otherwise it is omitted.
 
   - **footer**  (true or false, default ``True``): If this is true, the
-    ``footer`` block is inserted in the epub output, otherwise it is omitted.
+    `footer` block is inserted in the epub output, otherwise it is omitted.
 
-bizstyle
-""""""""
-
+**bizstyle**
   A simple bluish theme. The following options are supported
   beyond *nosidebar* and *sidebarwidth*:
 
@@ -369,12 +331,10 @@ bizstyle
    available, however it will emit a notice that it is an alias for the new
    'alabaster' theme.
 
-.. _third-party-themes:
-
 Third Party Themes
 ~~~~~~~~~~~~~~~~~~
 
-There are many third-party themes created for Sphinx. Some of these are for
+There are many third-party themes available for Sphinx. Some of these are for
 general use, while others are specific to an individual project.
 
 sphinx-themes.org__ is a gallery that showcases various themes for Sphinx,
